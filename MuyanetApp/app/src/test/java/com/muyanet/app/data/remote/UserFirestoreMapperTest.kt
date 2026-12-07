@@ -20,6 +20,8 @@ class UserFirestoreMapperTest {
             role = UserRole.CUSTOMER,
             accountStatus = AccountStatus.ACTIVE,
             phoneNumber = "555-0100",
+            city = "Addis Ababa",
+            address = "Bole",
             createdAtMillis = 1_700_000_000_123,
             updatedAtMillis = 1_700_000_100_456
         )

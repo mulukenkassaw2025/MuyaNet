@@ -61,6 +61,7 @@ dependencies {
 
     // Firebase Authentication
     implementation("com.google.firebase:firebase-auth")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 
     // Cloud Firestore
     implementation("com.google.firebase:firebase-firestore")
