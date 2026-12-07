@@ -15,6 +15,8 @@ object UserFirestoreMapper {
         "role" to user.role.name,
         "accountStatus" to user.accountStatus.name,
         "phoneNumber" to user.phoneNumber,
+        "city" to user.city,
+        "address" to user.address,
         "photoUrl" to user.photoUrl,
         "createdAt" to user.createdAtMillis?.toTimestamp(),
         "updatedAt" to user.updatedAtMillis?.toTimestamp()
@@ -32,6 +34,8 @@ object UserFirestoreMapper {
             role = role,
             accountStatus = accountStatus,
             phoneNumber = data["phoneNumber"] as? String,
+            city = data["city"] as? String,
+            address = data["address"] as? String,
             photoUrl = data["photoUrl"] as? String,
             createdAtMillis = data["createdAt"].toEpochMillis(),
             updatedAtMillis = data["updatedAt"].toEpochMillis()

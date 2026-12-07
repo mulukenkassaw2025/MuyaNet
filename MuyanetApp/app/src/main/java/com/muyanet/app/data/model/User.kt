@@ -6,6 +6,8 @@ data class User(
 	val role: UserRole,
 	val accountStatus: AccountStatus = AccountStatus.PENDING,
 	val phoneNumber: String? = null,
+	val city: String? = null,
+	val address: String? = null,
 	val photoUrl: String? = null,
 	val createdAtMillis: Long? = null,
 	val updatedAtMillis: Long? = null

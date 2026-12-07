@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.muyanet.app.navigation.AppNavigation
 import com.muyanet.app.ui.theme.MuyaNetTheme
+import com.muyanet.app.ui.auth.AuthEntryScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,6 +28,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppNavigationPreview() {
     MuyaNetTheme {
-        AppNavigation(modifier = Modifier.fillMaxSize())
+        AuthEntryScreen(
+            onSignIn = {},
+            onRegisterCustomer = {},
+            onRegisterTechnician = {}
+        )
     }
 }
