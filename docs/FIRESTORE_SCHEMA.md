@@ -1,0 +1,276 @@
+# MuyaNet Firestore schema
+
+**Status: Draft for team review.** This document proposes the initial Firestore
+collections and field contract. It has not yet been reviewed or approved by the
+team.
+
+The schema follows the project proposal's discovery-directory scope: customers
+find technicians and contact them directly. The initial version does not store
+service bookings, appointments, or payments.
+
+## Conventions
+
+- Use plural, lower-camel-case collection names: `users`,
+  `technicianProfiles`, `serviceCategories`.
+- Use lower-camel-case field names.
+- Use Firebase Authentication UIDs as document IDs for user-owned records.
+- Store relationships as document ID strings, not nested copies of another
+  document.
+- Store dates as Firestore `Timestamp` values in UTC. Names ending in `At`
+  represent timestamps.
+- Store enum values as uppercase strings matching the Kotlin enum names.
+- Use `null` or omit optional fields; do not use empty strings to mean missing.
+- Keep identity documents in private Cloud Storage objects. Firestore stores
+  their object paths, never document bytes or public download URLs.
+
+## Collections
+
+| Collection | Document ID | Purpose |
+| --- | --- | --- |
+| `users` | Firebase Auth UID | Shared account and role data for customers, technicians, and admins. |
+| `customerProfiles` | Same UID as `users` | Optional customer-specific data. |
+| `technicianProfiles` | Same UID as `users` | Public professional directory profile and verification-status summaries. |
+| `serviceCategories` | Stable category ID | Categories used to classify and find technicians. |
+| `verificationRequests` | Firestore-generated ID | Technician identity/professional verification submissions and decisions. |
+| `reviews` | Firestore-generated ID | Customer-submitted ratings and feedback. |
+| `favorites` | `{customerUid}_{technicianUid}` | A customer's saved technician; deterministic ID prevents duplicate pairs. |
+| `complaints` | Firestore-generated ID | Customer reports requiring administrative review. |
+
+No separate `adminProfiles` collection is proposed. An admin has a `users`
+document with role `ADMIN`; add a profile collection only if admins acquire
+product-specific profile fields.
+
+## Document fields
+
+### `users/{uid}`
+
+One document per Firebase Authentication account. The document ID and `uid`
+field must match.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `uid` | string | Yes | Firebase Authentication UID. |
+| `displayName` | string | Yes | Name shown in the app. |
+| `role` | string enum | Yes | `CUSTOMER`, `TECHNICIAN`, or `ADMIN`. |
+| `accountStatus` | string enum | Yes | `PENDING`, `ACTIVE`, `SUSPENDED`, or `DEACTIVATED`. |
+| `phoneNumber` | string | No | Contact number, preferably normalized to E.164. |
+| `email` | string | No | Email if collected or provided by the auth provider. |
+| `photoUrl` | string | No | Profile image URL, if available. |
+| `createdAt` | Timestamp | Yes | Account creation time. |
+| `updatedAt` | Timestamp | Yes | Last account update time. |
+
+The `role` field is assigned only by trusted account-provisioning/admin
+operations. Clients must not be allowed to promote themselves to `ADMIN`.
+Authorization must also be enforced by Firebase Security Rules and, where
+appropriate, trusted server-side claims; hiding admin UI is not authorization.
+
+### `customerProfiles/{uid}`
+
+Optional customer-specific record, with the same document ID as
+`users/{uid}`.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `uid` | string | Yes | Owner's Firebase Authentication UID. |
+| `defaultAddress` | string | No | Only collect if a concrete feature needs it. The MVP has no booking flow, so this should normally be omitted. |
+
+Reviews, favorites, and complaints refer to the customer through `customerUid`
+or `reporterUid`; they do not duplicate this profile.
+
+### `technicianProfiles/{uid}`
+
+One document per technician, with the same document ID as `users/{uid}`.
+Fields used for public discovery must not include private verification
+documents or reviewer-only notes.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `uid` | string | Yes | Owner's Firebase Authentication UID. |
+| `biography` | string | No | Public professional introduction. |
+| `serviceCategoryIds` | array of strings | Yes | IDs of documents in `serviceCategories`. |
+| `yearsExperience` | integer | No | Non-negative years of experience. |
+| `qualifications` | array of strings | No | Publicly displayable qualifications; do not put ID-document data here. |
+| `serviceArea` | map | Yes | `{city: string, kebele: string?}`; use only the location precision needed for discovery. |
+| `telegramUsername` | string | No | Public Telegram contact name. Phone number remains in `users`. |
+| `availabilityStatus` | string enum | Yes | `AVAILABLE`, `UNAVAILABLE`, or `NOT_SPECIFIED`. |
+| `workingHours` | array of maps | No | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}` using 24-hour local time. |
+| `portfolioImagePaths` | array of strings | No | Cloud Storage object paths for portfolio images. |
+| `identityVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
+| `professionalVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
+| `averageRating` | number | Yes | Derived average of approved reviews; initialize to `0`. |
+| `reviewCount` | integer | Yes | Number of approved reviews; initialize to `0`. |
+| `createdAt` | Timestamp | Yes | Profile creation time. |
+| `updatedAt` | Timestamp | Yes | Last profile update time. |
+
+`averageRating` and `reviewCount` are derived from approved `reviews` and must
+not be trusted from arbitrary client writes.
+
+### `serviceCategories/{categoryId}`
+
+Categories are maintained by admins. Use stable, readable IDs such as
+`electrician` or `appliance-repair`.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `categoryName` | string | Yes | Default-language category name. |
+| `categoryNameAm` | string | No | Amharic category name. |
+| `description` | string | No | Short category description. |
+| `status` | string enum | Yes | `ACTIVE` or `INACTIVE`. |
+| `createdAt` | Timestamp | Yes | Creation time. |
+| `updatedAt` | Timestamp | Yes | Last update time. |
+
+### `verificationRequests/{requestId}`
+
+Create a new document for each submission; do not overwrite prior decisions.
+Only the owning technician and authorized admins may access request details.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `technicianUid` | string | Yes | UID of the technician being verified. |
+| `verificationType` | string enum | Yes | `IDENTITY` or `PROFESSIONAL`. |
+| `documentPaths` | array of strings | Yes | Private Cloud Storage object paths for submitted evidence. |
+| `status` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
+| `submittedAt` | Timestamp | Yes | Submission time. |
+| `reviewedByUid` | string | No | Admin UID that made the decision. |
+| `reviewedAt` | Timestamp | No | Decision time. |
+| `reviewerNote` | string | No | Admin-only review note; never expose in public profile reads. |
+| `rejectionReason` | string | No | User-facing explanation when rejected. |
+
+Store evidence under a private Storage path such as
+`verificationDocuments/{technicianUid}/{requestId}/{fileName}`. The profile's
+verification status is a public summary only; it is not proof of skills or
+service quality. Set the corresponding status on the technician profile when
+an admin decides the request.
+
+### `reviews/{reviewId}`
+
+Reviews are community feedback, not verified proof of a transaction. The
+customer must attest that they received service; the app must not describe
+that attestation as an independently verified booking.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `customerUid` | string | Yes | UID of the customer who wrote the review. |
+| `technicianUid` | string | Yes | UID of the reviewed technician. |
+| `customerAttestedService` | boolean | Yes | Customer confirms they received service. |
+| `rating` | integer | Yes | Overall score from 1 to 5. |
+| `qualityOfWork` | integer | No | Score from 1 to 5. |
+| `punctuality` | integer | No | Score from 1 to 5. |
+| `priceFairness` | integer | No | Score from 1 to 5. |
+| `comment` | string | No | Written feedback. |
+| `moderationStatus` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
+| `createdAt` | Timestamp | Yes | Submission time. |
+| `updatedAt` | Timestamp | Yes | Last moderation/edit time. |
+
+The proposal currently limits reviews to one per customer-technician pair.
+Confirm this rule with the team before implementation; if approved, use a
+deterministic ID derived from both UIDs to enforce the pair at the document
+level. If repeat reviews are allowed, keep generated IDs and define a separate
+duplicate policy.
+
+### `favorites/{customerUid}_{technicianUid}`
+
+One document per customer-technician pair.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `customerUid` | string | Yes | UID of the customer who saved the technician. |
+| `technicianUid` | string | Yes | UID of the saved technician. |
+| `createdAt` | Timestamp | Yes | Time the favorite was created. |
+
+### `complaints/{complaintId}`
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `reporterUid` | string | Yes | UID of the customer who submitted the complaint. |
+| `technicianUid` | string | Yes | UID of the technician being reported. |
+| `reviewId` | string | No | Related review ID, if the complaint concerns a review. |
+| `complaintType` | string enum | Yes | `PROFILE`, `REVIEW`, `CONDUCT`, or `OTHER`. |
+| `description` | string | Yes | Customer-provided explanation. |
+| `status` | string enum | Yes | `OPEN`, `UNDER_REVIEW`, `RESOLVED`, or `DISMISSED`. |
+| `submittedAt` | Timestamp | Yes | Submission time. |
+| `resolvedAt` | Timestamp | No | Resolution time. |
+| `handledByUid` | string | No | Admin UID that handled the complaint. |
+
+## Relationships
+
+```text
+Firebase Authentication UID
+  └── users/{uid}
+       ├── customerProfiles/{uid}     (CUSTOMER only; optional)
+       └── technicianProfiles/{uid}   (TECHNICIAN only)
+
+technicianProfiles/{uid}.serviceCategoryIds[]
+  └── serviceCategories/{categoryId}
+
+verificationRequests/{requestId}.technicianUid
+  └── technicianProfiles/{uid}
+
+reviews/{reviewId}.customerUid
+  └── users/{uid} (role CUSTOMER)
+reviews/{reviewId}.technicianUid
+  └── technicianProfiles/{uid}
+
+favorites/{customerUid}_{technicianUid}
+  ├── customerUid   └── users/{uid}
+  └── technicianUid └── technicianProfiles/{uid}
+
+complaints/{complaintId}.reporterUid
+  └── users/{uid} (role CUSTOMER)
+complaints/{complaintId}.technicianUid
+  └── technicianProfiles/{uid}
+```
+
+Documents store IDs rather than Firestore `DocumentReference` values so the
+same identifiers work in Kotlin models, serialized data, and queries. A
+technician has exactly one `users` document and one `technicianProfiles`
+document. An admin has a `users` document and no profile document in this
+proposal.
+
+## Access and privacy requirements
+
+- Customers may read active technician profiles, active categories, and
+  approved reviews. They may create their own favorites, reviews, and
+  complaints, but may not approve or moderate them.
+- Technicians may edit their own permitted public profile fields and submit
+  verification requests. They may read their own verification status, not
+  another technician's private evidence.
+- Only authorized admins may change roles/account status, manage categories,
+  decide verification requests, moderate reviews, or resolve complaints.
+- Do not allow clients to directly write derived technician ratings or
+  verification decision fields.
+- Apply matching Firebase Storage rules to portfolio and verification files.
+  Verification evidence must not be publicly readable.
+- Avoid collecting a customer's address or precise location unless a feature
+  requires it. The initial product scope does not include booking a technician.
+
+These are schema-level requirements; they must be enforced by Firestore and
+Storage Security Rules, not only by app UI checks.
+
+## Team review checklist
+
+The following decisions need explicit team agreement before treating this
+schema as approved:
+
+- Confirm these collection names and whether customer profiles need a separate
+  collection.
+- Confirm if a customer address is needed at all.
+- Confirm service-area precision and whether a technician can serve multiple
+  city/Kebele areas.
+- Confirm whether reviews are limited to one per customer-technician pair and
+  whether customers must attest to having received service.
+- Confirm verification types, status transitions, evidence retention, and who
+  can read reviewer notes.
+- Confirm the admin provisioning approach and the role/account-status write
+  permissions.
+
+## Current implementation alignment
+
+The Kotlin models currently define `User`, `CustomerProfile`, and
+`TechnicianProfile`, and `UserFirestoreMapper` maps those models. The proposed
+schema adds fields and collections needed by the project proposal, including
+categories, availability, portfolio paths, verification requests, reviews,
+favorites, and complaints. Before implementing those collections, align the
+Kotlin models and mapper with the field names and types above. In particular,
+the current `TechnicianProfile.serviceArea` is a nullable string, while this
+draft proposes a map containing `city` and optional `kebele`.
