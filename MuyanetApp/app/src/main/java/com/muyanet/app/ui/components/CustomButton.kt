@@ -10,6 +10,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +23,8 @@ fun CustomButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
-    fullWidth: Boolean = false
+    fullWidth: Boolean = false,
+    shape: Shape = MaterialTheme.shapes.medium
 ) {
     Button(
         onClick = onClick,
@@ -30,7 +32,7 @@ fun CustomButton(
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = 48.dp),
         enabled = enabled && !loading,
-        shape = MaterialTheme.shapes.medium
+        shape = shape
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -54,7 +56,8 @@ fun CustomOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    fullWidth: Boolean = false
+    fullWidth: Boolean = false,
+    shape: Shape = MaterialTheme.shapes.medium
 ) {
     OutlinedButton(
         onClick = onClick,
@@ -62,7 +65,7 @@ fun CustomOutlinedButton(
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = 48.dp),
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium
+        shape = shape
     ) {
         Text(text = text)
     }
