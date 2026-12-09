@@ -30,7 +30,7 @@ fun CustomButton(
         onClick = onClick,
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = 48.dp),
+            .heightIn(min = 56.dp),
         enabled = enabled && !loading,
         shape = shape
     ) {
@@ -57,13 +57,13 @@ fun CustomOutlinedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     fullWidth: Boolean = false,
-    shape: Shape = MaterialTheme.shapes.medium
+    shape: Shape = MaterialTheme.shapes.large
 ) {
     OutlinedButton(
         onClick = onClick,
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = 48.dp),
+            .heightIn(min = 56.dp),
         enabled = enabled,
         shape = shape
     ) {

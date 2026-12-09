@@ -2,17 +2,20 @@ package com.muyanet.app.ui.auth
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.shape.RectangleShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.ui.components.CustomTextField
-import androidx.compose.foundation.text.KeyboardOptions
 
 @Composable
 internal fun AuthPersonalDetailsFields(
@@ -27,52 +30,49 @@ internal fun AuthPersonalDetailsFields(
     onAddressChange: (String) -> Unit,
     enabled: Boolean
 ) {
-    Text(
-        "PERSONAL DETAILS",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.sp
-    )
-    CustomTextField(
-        value = displayName,
-        onValueChange = onDisplayNameChange,
-        label = "Full name",
-        enabled = enabled,
-        shape = RectangleShape
-    )
-    CustomTextField(
-        value = phoneNumber,
-        onValueChange = onPhoneNumberChange,
-        label = "Phone number",
-        placeholder = "+251 9XX XXX XXX",
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        shape = RectangleShape
-    )
-    CustomTextField(
-        value = city,
-        onValueChange = onCityChange,
-        label = "City",
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-        shape = RectangleShape
-    )
-    CustomTextField(
-        value = address,
-        onValueChange = onAddressChange,
-        label = if (role == UserRole.TECHNICIAN) "Service address" else "Home address",
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-        shape = RectangleShape
-    )
-    Text(
-        "ACCOUNT DETAILS",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.sp
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Personal details",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+        CustomTextField(
+            value = displayName,
+            onValueChange = onDisplayNameChange,
+            label = "Full name",
+            enabled = enabled
+        )
+        CustomTextField(
+            value = phoneNumber,
+            onValueChange = onPhoneNumberChange,
+            label = "Phone number",
+            placeholder = "+251 9XX XXX XXX",
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+        )
+        CustomTextField(
+            value = city,
+            onValueChange = onCityChange,
+            label = "City",
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+        )
+        CustomTextField(
+            value = address,
+            onValueChange = onAddressChange,
+            label = if (role == UserRole.TECHNICIAN) "Service address" else "Home address",
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+        )
+        Text(
+            "Account details",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 }
 
 @Composable
@@ -86,34 +86,36 @@ internal fun AuthAccountDetailsFields(
     onConfirmPasswordChange: (String) -> Unit,
     enabled: Boolean
 ) {
-    CustomTextField(
-        value = email,
-        onValueChange = onEmailChange,
-        label = "Email address",
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-        shape = RectangleShape
-    )
-    if (mode != AuthMode.PASSWORD_RESET) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         CustomTextField(
-            value = password,
-            onValueChange = onPasswordChange,
-            label = "Password",
+            value = email,
+            onValueChange = onEmailChange,
+            label = "Email address",
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            visualTransformation = PasswordVisualTransformation(),
-            shape = RectangleShape
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
-        if (mode == AuthMode.REGISTER) {
+        if (mode != AuthMode.PASSWORD_RESET) {
             CustomTextField(
-                value = confirmPassword,
-                onValueChange = onConfirmPasswordChange,
-                label = "Confirm password",
+                value = password,
+                onValueChange = onPasswordChange,
+                label = "Password",
                 enabled = enabled,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = PasswordVisualTransformation(),
-                shape = RectangleShape
+                visualTransformation = PasswordVisualTransformation()
             )
+            if (mode == AuthMode.REGISTER) {
+                CustomTextField(
+                    value = confirmPassword,
+                    onValueChange = onConfirmPasswordChange,
+                    label = "Confirm password",
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation()
+                )
+            }
         }
     }
 }

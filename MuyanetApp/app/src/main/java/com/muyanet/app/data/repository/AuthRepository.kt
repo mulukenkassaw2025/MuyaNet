@@ -203,6 +203,8 @@ class AuthRepository(
                 "The email or password is incorrect."
             "ERROR_EMAIL_ALREADY_IN_USE" -> "An account already exists for this email."
             "ERROR_WEAK_PASSWORD" -> "Choose a stronger password (at least 6 characters)."
+            "ERROR_OPERATION_NOT_ALLOWED" ->
+                "Email/password sign-up is disabled for this Firebase project. Enable it in Firebase Console."
             "ERROR_NETWORK_REQUEST_FAILED" -> "Network error. Check your connection and try again."
             else -> "Authentication failed. Please try again."
         }
