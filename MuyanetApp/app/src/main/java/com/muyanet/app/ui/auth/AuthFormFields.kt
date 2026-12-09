@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muyanet.app.data.model.UserRole
@@ -104,7 +103,7 @@ internal fun AuthAccountDetailsFields(
                 label = "Password",
                 enabled = enabled,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = PasswordVisualTransformation()
+                isPasswordField = true
             )
             if (mode == AuthMode.REGISTER) {
                 CustomTextField(
@@ -113,7 +112,7 @@ internal fun AuthAccountDetailsFields(
                     label = "Confirm password",
                     enabled = enabled,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    visualTransformation = PasswordVisualTransformation()
+                    isPasswordField = true
                 )
             }
         }

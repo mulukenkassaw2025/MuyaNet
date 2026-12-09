@@ -36,11 +36,6 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
-fun AuthTheme(content: @Composable () -> Unit) {
-    MuyaNetTheme(content = content)
-}
-
-@Composable
 fun MuyaNetTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = LightColorScheme,

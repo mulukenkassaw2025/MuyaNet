@@ -54,6 +54,12 @@ class AuthRepository(
         auth.addAuthStateListener(authStateListener)
     }
 
+    fun dispose() {
+        auth.removeAuthStateListener(authStateListener)
+        profileListener?.remove()
+        profileListener = null
+    }
+
     suspend fun register(
         displayName: String,
         email: String,
@@ -97,21 +103,14 @@ class AuthRepository(
             )
 
             try {
-                firestore.collection(USERS_COLLECTION)
-                    .document(firebaseUser.uid)
-                    .set(UserFirestoreMapper.toFirestoreMap(user))
-                    .await()
-            } catch (error: CancellationException) {
-                try {
-                    withContext(NonCancellable) { firebaseUser.delete().await() }
-                } catch (rollbackError: Exception) {
-                    throw AuthOperationException(
-                        "Your account was created but profile setup was interrupted. Contact support.",
-                        rollbackError
-                    )
+                withContext(NonCancellable) {
+                    firestore.collection(USERS_COLLECTION)
+                        .document(firebaseUser.uid)
+                        .set(UserFirestoreMapper.toFirestoreMap(user))
+                        .await()
                 }
-                throw error
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 rollbackIncompleteRegistration(firebaseUser, error)
             }
         } catch (error: CancellationException) {
@@ -156,7 +155,6 @@ class AuthRepository(
     private fun observeProfile(firebaseUser: FirebaseUser) {
         observedUid = firebaseUser.uid
         profileListener?.remove()
-        mutableAuthState.value = AuthState.Loading
         profileListener = firestore.collection(USERS_COLLECTION)
             .document(firebaseUser.uid)
             .addSnapshotListener { snapshot, error ->
@@ -189,7 +187,7 @@ class AuthRepository(
             )
         }
         throw AuthOperationException(
-            "Could not save your account profile. Please try again.",
+            "Could not save your account profile. ${profileError.toAuthMessage()}",
             profileError
         )
     }
@@ -208,8 +206,15 @@ class AuthRepository(
             "ERROR_NETWORK_REQUEST_FAILED" -> "Network error. Check your connection and try again."
             else -> "Authentication failed. Please try again."
         }
-        this is FirebaseFirestoreException && code == FirebaseFirestoreException.Code.UNAVAILABLE ->
-            "Network error. Check your connection and try again."
+        this is FirebaseFirestoreException -> when (code) {
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "Network error. Check your connection and try again."
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Firestore denied saving your profile. Check that the deployed Firestore rules allow profile creation."
+            FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                "Your session expired while saving your profile. Sign in again."
+            else -> "Firestore could not save your profile (${code.name}). Please try again."
+        }
         else -> "Something went wrong. Please try again."
     }
 

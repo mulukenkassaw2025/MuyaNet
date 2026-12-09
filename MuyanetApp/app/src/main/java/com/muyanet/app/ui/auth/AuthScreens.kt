@@ -35,7 +35,6 @@ import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.CustomOutlinedButton
 import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
-import com.muyanet.app.ui.theme.AuthTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -51,72 +50,70 @@ fun AuthEntryScreen(
     onRegisterCustomer: () -> Unit,
     onRegisterTechnician: () -> Unit
 ) {
-    AuthTheme {
-        Box(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 28.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            Column(
+            AuthHeader(
+                title = "MuyaNet",
+                subtitle = "Trusted local services, connected to your community."
+            )
+            CustomButton(
+                text = "Sign in",
+                onClick = onSignIn,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(22.dp)
+                    .height(56.dp),
+                shape = MaterialTheme.shapes.large
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                AuthHeader(
-                    title = "MuyaNet",
-                    subtitle = "Trusted local services, connected to your community."
+                HorizontalDivider(modifier = Modifier.weight(1f))
+                Text(
+                    text = "OR",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                CustomButton(
-                    text = "Sign in",
-                    onClick = onSignIn,
+                HorizontalDivider(modifier = Modifier.weight(1f))
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CustomOutlinedButton(
+                    text = "Register as customer",
+                    onClick = onRegisterCustomer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
                     shape = MaterialTheme.shapes.large
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "OR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CustomOutlinedButton(
-                        text = "Register as customer",
-                        onClick = onRegisterCustomer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    CustomOutlinedButton(
-                        text = "Register as technician",
-                        onClick = onRegisterTechnician,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
+                CustomOutlinedButton(
+                    text = "Register as technician",
+                    onClick = onRegisterTechnician,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.large
+                )
             }
         }
     }
@@ -156,124 +153,122 @@ fun AuthFormScreen(
         AuthMode.PASSWORD_RESET -> "We'll email you a secure link to reset your password."
     }
 
-    AuthTheme {
-        Box(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 28.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp)
-            ) {
-                AuthHeader(title = title, subtitle = subtitle)
+            AuthHeader(title = title, subtitle = subtitle)
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    if (mode == AuthMode.REGISTER) {
-                        AuthPersonalDetailsFields(
-                            role = role,
-                            displayName = displayName,
-                            onDisplayNameChange = { displayName = it },
-                            phoneNumber = phoneNumber,
-                            onPhoneNumberChange = { phoneNumber = it },
-                            city = city,
-                            onCityChange = { city = it },
-                            address = address,
-                            onAddressChange = { address = it },
-                            enabled = !isLoading
-                        )
-                    }
-                    AuthAccountDetailsFields(
-                        mode = mode,
-                        email = email,
-                        onEmailChange = { email = it },
-                        password = password,
-                        onPasswordChange = { password = it },
-                        confirmPassword = confirmPassword,
-                        onConfirmPasswordChange = { confirmPassword = it },
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (mode == AuthMode.REGISTER) {
+                    AuthPersonalDetailsFields(
+                        role = role,
+                        displayName = displayName,
+                        onDisplayNameChange = { displayName = it },
+                        phoneNumber = phoneNumber,
+                        onPhoneNumberChange = { phoneNumber = it },
+                        city = city,
+                        onCityChange = { city = it },
+                        address = address,
+                        onAddressChange = { address = it },
                         enabled = !isLoading
                     )
-                    if (mode == AuthMode.REGISTER && role == UserRole.TECHNICIAN) {
-                        Text(
-                            "Technician accounts require approval before being fully activated.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    feedback?.let { (message, type) ->
-                        FeedbackMessage(message = message, type = type)
-                    }
-                    CustomButton(
-                        text = when (mode) {
-                            AuthMode.SIGN_IN -> "Sign in"
-                            AuthMode.REGISTER -> "Create account"
-                            AuthMode.PASSWORD_RESET -> "Send reset link"
-                        },
-                        onClick = {
-                            scope.launch {
-                                isLoading = true
-                                feedback = null
-                                try {
-                                    when (mode) {
-                                        AuthMode.SIGN_IN -> authRepository.signIn(email, password)
-                                        AuthMode.REGISTER -> {
-                                            if (password != confirmPassword) {
-                                                throw AuthOperationException("Passwords do not match.")
-                                            }
-                                            val registrationRole = role
-                                                ?: throw AuthOperationException("Choose an account type.")
-                                            authRepository.register(
-                                                displayName = displayName,
-                                                email = email,
-                                                password = password,
-                                                phoneNumber = phoneNumber,
-                                                city = city,
-                                                address = address,
-                                                role = registrationRole
-                                            )
-                                        }
-                                        AuthMode.PASSWORD_RESET -> {
-                                            authRepository.sendPasswordResetEmail(email)
-                                            feedback =
-                                                "If an account exists for this email, a reset link has been sent." to
-                                                    FeedbackType.SUCCESS
-                                        }
-                                    }
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    feedback =
-                                        (error.message ?: "Please try again.") to FeedbackType.ERROR
-                                } finally {
-                                    isLoading = false
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        loading = isLoading
-                    )
-                    AuthModeNavigation(
-                        mode = mode,
-                        isLoading = isLoading,
-                        onNavigate = onNavigate,
-                        onBack = onBack
+                }
+                AuthAccountDetailsFields(
+                    mode = mode,
+                    email = email,
+                    onEmailChange = { email = it },
+                    password = password,
+                    onPasswordChange = { password = it },
+                    confirmPassword = confirmPassword,
+                    onConfirmPasswordChange = { confirmPassword = it },
+                    enabled = !isLoading
+                )
+                if (mode == AuthMode.REGISTER && role == UserRole.TECHNICIAN) {
+                    Text(
+                        "Technician accounts require approval before being fully activated.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                feedback?.let { (message, type) ->
+                    FeedbackMessage(message = message, type = type)
+                }
+                CustomButton(
+                    text = when (mode) {
+                        AuthMode.SIGN_IN -> "Sign in"
+                        AuthMode.REGISTER -> "Create account"
+                        AuthMode.PASSWORD_RESET -> "Send reset link"
+                    },
+                    onClick = {
+                        scope.launch {
+                            isLoading = true
+                            feedback = null
+                            try {
+                                when (mode) {
+                                    AuthMode.SIGN_IN -> authRepository.signIn(email, password)
+                                    AuthMode.REGISTER -> {
+                                        if (password != confirmPassword) {
+                                            throw AuthOperationException("Passwords do not match.")
+                                        }
+                                        val registrationRole = role
+                                            ?: throw AuthOperationException("Choose an account type.")
+                                        authRepository.register(
+                                            displayName = displayName,
+                                            email = email,
+                                            password = password,
+                                            phoneNumber = phoneNumber,
+                                            city = city,
+                                            address = address,
+                                            role = registrationRole
+                                        )
+                                    }
+                                    AuthMode.PASSWORD_RESET -> {
+                                        authRepository.sendPasswordResetEmail(email)
+                                        feedback =
+                                            "If an account exists for this email, a reset link has been sent." to
+                                                FeedbackType.SUCCESS
+                                    }
+                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                feedback =
+                                    (error.message ?: "Please try again.") to FeedbackType.ERROR
+                            } finally {
+                                isLoading = false
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    loading = isLoading
+                )
+                AuthModeNavigation(
+                    mode = mode,
+                    isLoading = isLoading,
+                    onNavigate = onNavigate,
+                    onBack = onBack
+                )
             }
         }
     }
