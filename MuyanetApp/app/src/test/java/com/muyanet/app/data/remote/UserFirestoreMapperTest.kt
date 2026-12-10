@@ -58,6 +58,21 @@ class UserFirestoreMapperTest {
     }
 
     @Test
+    fun technicianProfileIsCompleteOnlyWhenAllProfessionalDetailsArePresent() {
+        val complete = TechnicianProfile(
+            uid = "technician-123",
+            biography = "Experienced technician",
+            serviceCategoryIds = listOf("plumbing"),
+            yearsExperience = 0,
+            serviceArea = "North"
+        )
+        assertTrue(complete.isComplete)
+        assertTrue(!complete.copy(serviceCategoryIds = emptyList()).isComplete)
+        assertTrue(!complete.copy(yearsExperience = null).isComplete)
+        assertTrue(!complete.copy(biography = " ").isComplete)
+    }
+
+    @Test
     fun userDeserializationRejectsBlankRequiredFieldsAndUnknownEnums() {
         val validMap = mapOf(
             "uid" to "user-123",
