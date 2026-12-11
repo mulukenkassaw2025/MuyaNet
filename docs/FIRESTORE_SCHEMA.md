@@ -93,6 +93,7 @@ documents or reviewer-only notes.
 | `uid` | string | Yes | Owner's Firebase Authentication UID. |
 | `biography` | string | No | Public professional introduction. |
 | `serviceCategoryIds` | array of strings | Yes | IDs of documents in `serviceCategories`. |
+| `skills` | array of strings | Yes | Technician-maintained professional skills; each entry is a non-empty skill name. |
 | `yearsExperience` | integer | No | Non-negative years of experience. |
 | `qualifications` | array of strings | No | Publicly displayable qualifications; do not put ID-document data here. |
 | `serviceArea` | map | Yes | `{city: string, kebele: string?}`; use only the location precision needed for discovery. |

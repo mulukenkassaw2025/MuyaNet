@@ -60,11 +60,11 @@ service cloud.firestore {
       function validTechnicianProfile() {
         let data = request.resource.data;
         return data.keys().hasOnly([
-            'uid', 'biography', 'serviceCategoryIds',
+            'uid', 'biography', 'serviceCategoryIds', 'skills',
             'yearsExperience', 'serviceArea'
           ])
           && data.keys().hasAll([
-              'uid', 'biography', 'serviceCategoryIds',
+              'uid', 'biography', 'serviceCategoryIds', 'skills',
               'yearsExperience', 'serviceArea'
           ])
           && data.uid == uid
@@ -73,17 +73,25 @@ service cloud.firestore {
           && data.serviceCategoryIds is list
           && data.serviceCategoryIds.size() > 0
           && data.serviceCategoryIds.size() <= 20
+          && data.skills is list
+          && data.skills.size() > 0
+          && data.skills.size() <= 20
           && data.serviceArea is string
           && data.serviceArea.size() > 0
           && data.yearsExperience is int
           && data.yearsExperience >= 0;
       }
 
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if signedIn();
       allow create, update: if isOwner(uid)
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
         && validTechnicianProfile();
       allow delete: if isAdmin();
+    }
+
+    match /serviceCategories/{categoryId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
     }
 
     match /{document=**} {

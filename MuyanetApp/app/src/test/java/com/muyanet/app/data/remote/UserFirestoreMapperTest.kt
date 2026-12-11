@@ -3,6 +3,7 @@ package com.muyanet.app.data.remote
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.CustomerProfile
+import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -39,6 +40,7 @@ class UserFirestoreMapperTest {
             uid = "technician-123",
             biography = "Experienced technician",
             serviceCategoryIds = listOf("plumbing", "electrical"),
+            skills = listOf("Pipe repair", "Wiring"),
             yearsExperience = 8,
             serviceArea = "North"
         )
@@ -58,16 +60,36 @@ class UserFirestoreMapperTest {
     }
 
     @Test
+    fun serviceCategoryMapperIncludesOnlyActiveCategories() {
+        val active = UserFirestoreMapper.serviceCategoryFromFirestore(
+            id = "plumbing",
+            data = mapOf("categoryName" to "Plumbing", "status" to "ACTIVE")
+        )
+        val inactive = UserFirestoreMapper.serviceCategoryFromFirestore(
+            id = "electrical",
+            data = mapOf("categoryName" to "Electrical", "status" to "INACTIVE")
+        )
+
+        assertEquals(ServiceCategory(id = "plumbing", name = "Plumbing"), active)
+        assertNull(inactive)
+    }
+
+    @Test
     fun technicianProfileIsCompleteOnlyWhenAllProfessionalDetailsArePresent() {
         val complete = TechnicianProfile(
             uid = "technician-123",
             biography = "Experienced technician",
             serviceCategoryIds = listOf("plumbing"),
+            skills = listOf("Pipe repair"),
             yearsExperience = 0,
             serviceArea = "North"
         )
         assertTrue(complete.isComplete)
-        assertTrue(!complete.copy(serviceCategoryIds = emptyList()).isComplete)
+        assertTrue(
+            !complete.copy(serviceCategoryIds = emptyList()).isComplete
+        )
+        assertTrue(!complete.copy(skills = emptyList()).isComplete)
+        assertTrue(!complete.copy(skills = listOf(" ")).isComplete)
         assertTrue(!complete.copy(yearsExperience = null).isComplete)
         assertTrue(!complete.copy(biography = " ").isComplete)
     }

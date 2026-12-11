@@ -23,7 +23,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.components.CustomButton
@@ -72,7 +76,12 @@ fun TechnicianProfileScreen(
 ) {
     var fullName by rememberSaveable(user.uid) { mutableStateOf(user.displayName) }
     var biography by rememberSaveable(user.uid) { mutableStateOf("") }
-    var categories by rememberSaveable(user.uid) { mutableStateOf("") }
+    var selectedCategoryIds by rememberSaveable(user.uid) { mutableStateOf(emptyList<String>()) }
+    var serviceCategories by remember(user.uid) { mutableStateOf(emptyList<ServiceCategory>()) }
+    var isCategoriesLoading by remember(user.uid) { mutableStateOf(true) }
+    var categoryError by remember(user.uid) { mutableStateOf<String?>(null) }
+    var skills by rememberSaveable(user.uid) { mutableStateOf(emptyList<String>()) }
+    var skillInput by rememberSaveable(user.uid) { mutableStateOf("") }
     var yearsExperience by rememberSaveable(user.uid) { mutableStateOf("") }
     var serviceArea by rememberSaveable(user.uid) { mutableStateOf("") }
     var selectedPhotoUri by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
@@ -85,6 +94,25 @@ fun TechnicianProfileScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    suspend fun loadCategories() {
+        isCategoriesLoading = true
+        categoryError = null
+        serviceCategories = emptyList()
+        try {
+            serviceCategories = repository.loadServiceCategories(user)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            categoryError = error.message ?: "Could not load service categories."
+        } finally {
+            isCategoriesLoading = false
+        }
+        autoHome = loadError == null &&
+                categoryError == null &&
+                profile?.isComplete == true &&
+                profile?.serviceCategoryIds?.all { id -> serviceCategories.any { it.id == id } } == true
+    }
+
     suspend fun reloadProfile() {
         isLoading = true
         loadError = null
@@ -93,7 +121,8 @@ fun TechnicianProfileScreen(
             profile = repository.loadProfile(user)
             profile?.let {
                 biography = it.biography.orEmpty()
-                categories = it.serviceCategoryIds.joinToString(", ")
+                selectedCategoryIds = it.serviceCategoryIds
+                skills = it.skills
                 yearsExperience = it.yearsExperience?.toString().orEmpty()
                 serviceArea = it.serviceArea.orEmpty()
             }
@@ -104,7 +133,7 @@ fun TechnicianProfileScreen(
         } finally {
             isLoading = false
         }
-        autoHome = profile?.isComplete == true
+        loadCategories()
     }
 
     LaunchedEffect(user.uid) {
@@ -120,6 +149,24 @@ fun TechnicianProfileScreen(
     ) { uri ->
         selectedPhotoUri = uri?.toString()
         feedback = null
+    }
+
+    val addSkill: () -> Unit = {
+        val skill = skillInput.trim()
+        when {
+            skill.isEmpty() -> feedback = "Enter a skill to add." to FeedbackType.ERROR
+            skill.length > MAX_SKILL_LENGTH ->
+                feedback = "Skills must be $MAX_SKILL_LENGTH characters or fewer." to FeedbackType.ERROR
+            skills.size >= MAX_PROFILE_ITEMS ->
+                feedback = "You can add up to $MAX_PROFILE_ITEMS skills." to FeedbackType.ERROR
+            skills.any { it.equals(skill, ignoreCase = true) } ->
+                feedback = "That skill has already been added." to FeedbackType.ERROR
+            else -> {
+                skills = skills + skill
+                skillInput = ""
+                feedback = null
+            }
+        }
     }
 
     if (isLoading) {
@@ -160,9 +207,6 @@ fun TechnicianProfileScreen(
         return
     }
 
-    val parsedCategories = categories.split(",")
-        .map(String::trim)
-        .filter(String::isNotEmpty)
     val currentPhotoUri = selectedPhotoUri?.let(Uri::parse)
     val photoUrl = if (selectedPhotoUri == null) user.photoUrl else null
 
@@ -233,14 +277,110 @@ fun TechnicianProfileScreen(
             label = "Full name",
             enabled = !isSaving
         )
+        Text("Services offered", style = MaterialTheme.typography.titleMedium)
+        when {
+            isCategoriesLoading -> LoadingIndicator(message = "Loading service categories…")
+            categoryError != null -> Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FeedbackMessage(categoryError!!, FeedbackType.ERROR)
+                CustomOutlinedButton(
+                    text = "Retry loading services",
+                    onClick = {
+                        scope.launch { loadCategories() }
+                    },
+                    enabled = !isSaving
+                )
+            }
+            serviceCategories.isEmpty() -> Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "No service categories are available right now. Please try again later.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                CustomOutlinedButton(
+                    text = "Refresh services",
+                    onClick = { scope.launch { loadCategories() } },
+                    enabled = !isSaving
+                )
+            }
+            else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                serviceCategories.forEach { category ->
+                    FilterChip(
+                        selected = category.id in selectedCategoryIds,
+                        onClick = {
+                            selectedCategoryIds = if (category.id in selectedCategoryIds) {
+                                selectedCategoryIds - category.id
+                            } else if (selectedCategoryIds.size < MAX_PROFILE_ITEMS) {
+                                selectedCategoryIds + category.id
+                            } else {
+                                feedback =
+                                    "You can select up to $MAX_PROFILE_ITEMS services." to FeedbackType.ERROR
+                                selectedCategoryIds
+                            }
+                            if (category.id in selectedCategoryIds) feedback = null
+                        },
+                        label = { Text(category.name) },
+                        enabled = !isSaving
+                    )
+                }
+                selectedCategoryIds.filter { id ->
+                    serviceCategories.none { it.id == id }
+                }.forEach { id ->
+                    FilterChip(
+                        selected = true,
+                        onClick = { selectedCategoryIds = selectedCategoryIds - id },
+                        label = { Text("Unavailable: $id (remove)") },
+                        enabled = !isSaving
+                    )
+                }
+            }
+        }
+
+        Text("Professional skills", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Add the skills customers should see on your profile.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         CustomTextField(
-            value = categories,
-            onValueChange = { categories = it },
-            label = "Services offered",
-            placeholder = "e.g. plumbing, electrical",
-            supportingText = "Separate each service with a comma.",
+            value = skillInput,
+            onValueChange = { skillInput = it },
+            label = "Add a skill",
+            placeholder = "e.g. pipe repair, appliance installation",
             enabled = !isSaving
         )
+        CustomOutlinedButton(
+            text = "Add skill",
+            onClick = addSkill,
+            enabled = !isSaving,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (skills.isEmpty()) {
+            Text(
+                "No skills added yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                skills.forEach { skill ->
+                    AssistChip(
+                        onClick = { skills = skills - skill },
+                        label = { Text(skill) },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Remove $skill"
+                            )
+                        },
+                        enabled = !isSaving
+                    )
+                }
+            }
+        }
         CustomTextField(
             value = yearsExperience,
             onValueChange = { yearsExperience = it.filter(Char::isDigit) },
@@ -289,7 +429,13 @@ fun TechnicianProfileScreen(
                 val experience = yearsExperience.toIntOrNull()
                 val validationError = when {
                     fullName.isBlank() -> "Enter your full name."
-                    parsedCategories.isEmpty() -> "Add at least one service you provide."
+                    isCategoriesLoading || categoryError != null ->
+                        "Load the service categories before saving."
+                    selectedCategoryIds.isEmpty() -> "Select at least one service you provide."
+                    selectedCategoryIds.size > MAX_PROFILE_ITEMS ->
+                        "Select no more than $MAX_PROFILE_ITEMS services."
+                    skills.isEmpty() -> "Add at least one professional skill."
+                    skillInput.isNotBlank() -> "Add or clear the skill you have typed."
                     serviceArea.isBlank() -> "Enter your service area."
                     yearsExperience.isBlank() || experience == null ->
                         "Enter your years of experience as a whole number."
@@ -307,13 +453,15 @@ fun TechnicianProfileScreen(
                                 user = user,
                                 fullName = fullName,
                                 biography = biography,
-                                serviceCategoryIds = parsedCategories,
+                                serviceCategoryIds = selectedCategoryIds,
+                                skills = skills,
                                 yearsExperience = yearsExperience.toInt(),
                                 serviceArea = serviceArea,
                                 newPhotoUri = currentPhotoUri
                             )
                             profile = savedProfile
-                            categories = savedProfile.serviceCategoryIds.joinToString(", ")
+                            selectedCategoryIds = savedProfile.serviceCategoryIds
+                            skills = savedProfile.skills
                             serviceArea = savedProfile.serviceArea.orEmpty()
                             selectedPhotoUri = null
                             feedback = "Your professional profile was saved." to FeedbackType.SUCCESS

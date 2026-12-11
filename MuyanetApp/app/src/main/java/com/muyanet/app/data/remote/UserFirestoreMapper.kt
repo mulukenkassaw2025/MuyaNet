@@ -3,6 +3,7 @@ package com.muyanet.app.data.remote
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.CustomerProfile
+import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -59,6 +60,7 @@ object UserFirestoreMapper {
         "uid" to profile.uid,
         "biography" to profile.biography,
         "serviceCategoryIds" to profile.serviceCategoryIds,
+        "skills" to profile.skills,
         "yearsExperience" to profile.yearsExperience,
         "serviceArea" to profile.serviceArea
     )
@@ -66,6 +68,8 @@ object UserFirestoreMapper {
     fun technicianProfileFromFirestore(data: Map<String, Any?>): TechnicianProfile? {
         val uid = (data["uid"] as? String)?.takeIf { it.isNotBlank() } ?: return null
         val serviceCategoryIds = data["serviceCategoryIds"].stringListValue() ?: return null
+        val skills = data["skills"].stringListValue() ?: return null
+        val serviceArea = data["serviceArea"] as? String
         val yearsExperience = when (val value = data["yearsExperience"]) {
             null -> null
             is Number -> value.toInt().takeIf { it >= 0 } ?: return null
@@ -76,8 +80,23 @@ object UserFirestoreMapper {
             uid = uid,
             biography = data["biography"] as? String,
             serviceCategoryIds = serviceCategoryIds,
+            skills = skills,
             yearsExperience = yearsExperience,
-            serviceArea = data["serviceArea"] as? String
+            serviceArea = serviceArea
+        )
+    }
+
+    fun serviceCategoryFromFirestore(
+        id: String,
+        data: Map<String, Any?>
+    ): ServiceCategory? {
+        val name = (data["categoryName"] as? String)?.trim()?.takeIf(String::isNotEmpty)
+            ?: return null
+        if (data["status"] != "ACTIVE") return null
+        return ServiceCategory(
+            id = id,
+            name = name,
+            description = data["description"] as? String
         )
     }
 
