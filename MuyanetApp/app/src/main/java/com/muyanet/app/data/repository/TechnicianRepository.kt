@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
+import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -25,6 +26,27 @@ class TechnicianRepository(
 ) {
     fun authenticatedEmail(user: User): String? =
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
+
+    suspend fun loadServiceCategories(user: User): List<ServiceCategory> {
+        requireTechnicianSession(user)
+        return try {
+            firestore.collection(SERVICE_CATEGORIES_COLLECTION)
+                .whereEqualTo("status", ACTIVE_STATUS)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { document ->
+                    document.data?.let {
+                        UserFirestoreMapper.serviceCategoryFromFirestore(document.id, it)
+                    }
+                }
+                .sortedBy { it.name.lowercase() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
 
     suspend fun loadProfile(user: User): TechnicianProfile? {
         requireTechnicianSession(user)
@@ -53,6 +75,7 @@ class TechnicianRepository(
         fullName: String,
         biography: String,
         serviceCategoryIds: List<String>,
+        skills: List<String>,
         yearsExperience: Int,
         serviceArea: String,
         newPhotoUri: Uri?
@@ -61,9 +84,15 @@ class TechnicianRepository(
         val name = fullName.trim()
         val description = biography.trim()
         val categories = serviceCategoryIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        val normalizedSkills = skills.map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinctBy { it.lowercase() }
         val area = serviceArea.trim()
         if (name.isEmpty() || description.isEmpty() || categories.isEmpty() ||
-            categories.size > MAX_PROFILE_ITEMS || yearsExperience < 0 || area.isEmpty()
+            categories.size > MAX_PROFILE_ITEMS || normalizedSkills.isEmpty() ||
+            normalizedSkills.size > MAX_PROFILE_ITEMS ||
+            normalizedSkills.any { it.length > MAX_SKILL_LENGTH } ||
+            yearsExperience < 0 || area.isEmpty()
         ) {
             throw TechnicianOperationException(
                 "Complete all required profile fields before saving."
@@ -71,11 +100,18 @@ class TechnicianRepository(
         }
 
         try {
+            val activeCategoryIds = loadServiceCategories(user).mapTo(mutableSetOf()) { it.id }
+            if (categories.any { it !in activeCategoryIds }) {
+                throw TechnicianOperationException(
+                    "One or more selected services are no longer available. Update your selections."
+                )
+            }
             val photoUrl = newPhotoUri?.let { uploadProfilePhoto(user.uid, it) } ?: user.photoUrl
             val profile = TechnicianProfile(
                 uid = user.uid,
                 biography = description,
                 serviceCategoryIds = categories,
+                skills = normalizedSkills,
                 yearsExperience = yearsExperience,
                 serviceArea = area
             )
@@ -141,7 +177,10 @@ class TechnicianRepository(
     private companion object {
         const val USERS_COLLECTION = "users"
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
+        const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
         const val PROFILE_PHOTOS_PATH = "profilePhotos"
         const val ACTIVE_STATUS = "ACTIVE"
+        const val MAX_PROFILE_ITEMS = 20
+        const val MAX_SKILL_LENGTH = 60
     }
 }
