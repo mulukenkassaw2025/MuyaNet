@@ -56,6 +56,36 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /technicianProfiles/{uid} {
+      function validTechnicianProfile() {
+        let data = request.resource.data;
+        return data.keys().hasOnly([
+            'uid', 'biography', 'serviceCategoryIds',
+            'yearsExperience', 'serviceArea'
+          ])
+          && data.keys().hasAll([
+              'uid', 'biography', 'serviceCategoryIds',
+              'yearsExperience', 'serviceArea'
+          ])
+          && data.uid == uid
+          && data.biography is string
+          && data.biography.size() > 0
+          && data.serviceCategoryIds is list
+          && data.serviceCategoryIds.size() > 0
+          && data.serviceCategoryIds.size() <= 20
+          && data.serviceArea is string
+          && data.serviceArea.size() > 0
+          && data.yearsExperience is int
+          && data.yearsExperience >= 0;
+      }
+
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid)
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
+        && validTechnicianProfile();
+      allow delete: if isAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
