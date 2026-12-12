@@ -61,6 +61,10 @@ field must match.
 | `createdAt` | Timestamp | Yes | Account creation time. |
 | `updatedAt` | Timestamp | Yes | Last account update time. |
 
+For technicians, the account phone number remains owner/admin-readable here and
+is also copied to `technicianProfiles/{uid}.phoneNumber` as the technician's
+public contact number.
+
 Public clients may create only their own `CUSTOMER` or `TECHNICIAN` account
 profiles under the corresponding role/status constraints in
 `MuyanetApp/firestore.rules`. Admin profiles and all role or account-status
@@ -96,8 +100,9 @@ documents or reviewer-only notes.
 | `skills` | array of strings | Yes | Technician-maintained professional skills; each entry is a non-empty skill name. |
 | `yearsExperience` | integer | No | Non-negative years of experience. |
 | `qualifications` | array of strings | No | Publicly displayable qualifications; do not put ID-document data here. |
-| `serviceArea` | map | Yes | `{city: string, kebele: string?}`; use only the location precision needed for discovery. |
-| `telegramUsername` | string | No | Public Telegram contact name. Phone number remains in `users`. |
+| `serviceArea` | map | Yes | `{city: string, kebele: string}`; use only the location precision needed for discovery. |
+| `phoneNumber` | string | Yes | Technician's public contact number, kept in sync with `users.phoneNumber`. |
+| `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
 | `availabilityStatus` | string enum | Yes | `AVAILABLE`, `UNAVAILABLE`, or `NOT_SPECIFIED`. |
 | `workingHours` | array of maps | No | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}` using 24-hour local time. |
 | `portfolioImagePaths` | array of strings | No | Cloud Storage object paths for portfolio images. |

@@ -3,6 +3,7 @@ package com.muyanet.app.data.remote
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.CustomerProfile
+import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
@@ -42,7 +43,9 @@ class UserFirestoreMapperTest {
             serviceCategoryIds = listOf("plumbing", "electrical"),
             skills = listOf("Pipe repair", "Wiring"),
             yearsExperience = 8,
-            serviceArea = "North"
+            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            phoneNumber = "+251 911 123 456",
+            telegramUsername = "technician_name"
         )
 
         assertEquals(
@@ -75,6 +78,20 @@ class UserFirestoreMapperTest {
     }
 
     @Test
+    fun technicianProfileMapperTreatsLegacyServiceAreaStringAsCity() {
+        val profile = UserFirestoreMapper.technicianProfileFromFirestore(
+            mapOf(
+                "uid" to "technician-123",
+                "serviceCategoryIds" to listOf("plumbing"),
+                "serviceArea" to "Addis Ababa"
+            )
+        )
+
+        assertEquals(ServiceArea(city = "Addis Ababa"), profile?.serviceArea)
+        assertTrue(profile?.isComplete == false)
+    }
+
+    @Test
     fun technicianProfileIsCompleteOnlyWhenAllProfessionalDetailsArePresent() {
         val complete = TechnicianProfile(
             uid = "technician-123",
@@ -82,7 +99,8 @@ class UserFirestoreMapperTest {
             serviceCategoryIds = listOf("plumbing"),
             skills = listOf("Pipe repair"),
             yearsExperience = 0,
-            serviceArea = "North"
+            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            phoneNumber = "+251 911 123 456"
         )
         assertTrue(complete.isComplete)
         assertTrue(
@@ -92,6 +110,12 @@ class UserFirestoreMapperTest {
         assertTrue(!complete.copy(skills = listOf(" ")).isComplete)
         assertTrue(!complete.copy(yearsExperience = null).isComplete)
         assertTrue(!complete.copy(biography = " ").isComplete)
+        assertTrue(!complete.copy(phoneNumber = null).isComplete)
+        assertTrue(!complete.copy(phoneNumber = "not a phone").isComplete)
+        assertTrue(!complete.copy(telegramUsername = "@bad").isComplete)
+        assertTrue(
+            !complete.copy(serviceArea = ServiceArea(city = "Addis Ababa")).isComplete
+        )
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -77,7 +78,10 @@ class TechnicianRepository(
         serviceCategoryIds: List<String>,
         skills: List<String>,
         yearsExperience: Int,
-        serviceArea: String,
+        city: String,
+        kebele: String,
+        phoneNumber: String,
+        telegramUsername: String,
         newPhotoUri: Uri?
     ): TechnicianProfile {
         requireTechnicianSession(user)
@@ -87,15 +91,28 @@ class TechnicianRepository(
         val normalizedSkills = skills.map(String::trim)
             .filter(String::isNotEmpty)
             .distinctBy { it.lowercase() }
-        val area = serviceArea.trim()
+        val serviceCity = city.trim()
+        val serviceKebele = kebele.trim()
+        val phoneInput = phoneNumber.trim()
+        val telegram = telegramUsername.trim().removePrefix("@")
+        val phoneDigits = phoneInput.filter(Char::isDigit)
+        if (!phoneInput.matches(PHONE_REGEX) || phoneDigits.length !in 7..20) {
+            throw TechnicianOperationException("Enter a valid phone number.")
+        }
+        val phone = (if (phoneInput.startsWith("+")) "+" else "") + phoneDigits
+        if (telegram.isNotEmpty() && !telegram.matches(TELEGRAM_USERNAME_REGEX)) {
+            throw TechnicianOperationException(
+                "Enter a valid Telegram username (5-32 letters, numbers, or underscores)."
+            )
+        }
         if (name.isEmpty() || description.isEmpty() || categories.isEmpty() ||
             categories.size > MAX_PROFILE_ITEMS || normalizedSkills.isEmpty() ||
             normalizedSkills.size > MAX_PROFILE_ITEMS ||
             normalizedSkills.any { it.length > MAX_SKILL_LENGTH } ||
-            yearsExperience < 0 || area.isEmpty()
+            yearsExperience < 0 || serviceCity.isEmpty() || serviceKebele.isEmpty()
         ) {
             throw TechnicianOperationException(
-                "Complete all required profile fields before saving."
+                "Enter your full name, description, services, skills, city, and Kebele before saving."
             )
         }
 
@@ -113,7 +130,9 @@ class TechnicianRepository(
                 serviceCategoryIds = categories,
                 skills = normalizedSkills,
                 yearsExperience = yearsExperience,
-                serviceArea = area
+                serviceArea = ServiceArea(city = serviceCity, kebele = serviceKebele),
+                phoneNumber = phone,
+                telegramUsername = telegram.ifEmpty { null }
             )
             val updatedAt = com.google.firebase.Timestamp.now()
             val batch = firestore.batch()
@@ -125,6 +144,8 @@ class TechnicianRepository(
                 firestore.collection(USERS_COLLECTION).document(user.uid),
                 mapOf(
                     "displayName" to name,
+                    "city" to serviceCity,
+                    "phoneNumber" to phone,
                     "photoUrl" to photoUrl,
                     "updatedAt" to updatedAt
                 )
@@ -182,5 +203,7 @@ class TechnicianRepository(
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20
         const val MAX_SKILL_LENGTH = 60
+        val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
+        val TELEGRAM_USERNAME_REGEX = Regex("""[A-Za-z0-9_]{5,32}""")
     }
 }
