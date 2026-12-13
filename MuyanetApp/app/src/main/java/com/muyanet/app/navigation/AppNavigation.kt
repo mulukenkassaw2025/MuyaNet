@@ -32,6 +32,7 @@ import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
 import com.muyanet.app.ui.technician.TechnicianProfileScreen
+import com.muyanet.app.ui.technician.TechnicianPortfolioScreen
 import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.CustomOutlinedButton
 import com.muyanet.app.ui.components.LoadingIndicator
@@ -68,6 +69,7 @@ fun AppNavigation(
                             current !in setOf(
                         Screen.TechnicianProfileSetup,
                         Screen.TechnicianProfileEdit,
+                        Screen.TechnicianPortfolio,
                         Screen.Home
                     ) -> Screen.TechnicianProfileSetup
                     user.role == UserRole.TECHNICIAN -> current
@@ -85,7 +87,8 @@ fun AppNavigation(
                 if (current in setOf(
                         Screen.Home,
                         Screen.TechnicianProfileSetup,
-                        Screen.TechnicianProfileEdit
+                        Screen.TechnicianProfileEdit,
+                        Screen.TechnicianPortfolio
                     )
                 ) {
                     navController.navigate(Screen.Start) {
@@ -113,7 +116,8 @@ fun AppNavigation(
                 authState = authState,
                 authRepository = authRepository,
                 technicianRepository = technicianRepository,
-                onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) }
+                onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) },
+                onManagePortfolio = { goTo(Screen.TechnicianPortfolio) }
             )
         }
         composable(Screen.TechnicianProfileSetup) {
@@ -136,6 +140,14 @@ fun AppNavigation(
                 authRepository = authRepository,
                 technicianRepository = technicianRepository,
                 returnHomeWhenComplete = false,
+                onHome = { navController.navigateUp() }
+            )
+        }
+        composable(Screen.TechnicianPortfolio) {
+            TechnicianPortfolioDestination(
+                authState = authState,
+                authRepository = authRepository,
+                technicianRepository = technicianRepository,
                 onHome = { navController.navigateUp() }
             )
         }
@@ -168,6 +180,43 @@ fun AppNavigation(
                 onBack = navController::navigateUp
             )
         }
+    }
+}
+
+@Composable
+private fun TechnicianPortfolioDestination(
+    authState: AuthState,
+    authRepository: AuthRepository,
+    technicianRepository: TechnicianRepository,
+    onHome: () -> Unit
+) {
+    when (authState) {
+        is AuthState.SignedIn -> {
+            val user = authState.user
+            if (user.role == UserRole.TECHNICIAN) {
+                TechnicianPortfolioScreen(
+                    user = user,
+                    repository = technicianRepository,
+                    onHome = onHome,
+                    onSignOut = authRepository::signOut
+                )
+            } else {
+                IssueScreen(
+                    title = "Technician account required",
+                    message = "Sign in with a technician account to manage a portfolio.",
+                    onSignOut = authRepository::signOut
+                )
+            }
+        }
+        is AuthState.ProfileError -> IssueScreen(
+            title = "Profile unavailable",
+            message = authState.message,
+            onSignOut = authRepository::signOut
+        )
+        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
+            modifier = Modifier.padding(24.dp),
+            message = "Checking your account…"
+        )
     }
 }
 
@@ -263,7 +312,8 @@ private fun HomeScreen(
     authState: AuthState,
     authRepository: AuthRepository,
     technicianRepository: TechnicianRepository,
-    onEditTechnicianProfile: () -> Unit = {}
+    onEditTechnicianProfile: () -> Unit = {},
+    onManagePortfolio: () -> Unit = {}
 ) {
     when (authState) {
         is AuthState.SignedIn -> {
@@ -284,6 +334,11 @@ private fun HomeScreen(
                     CustomOutlinedButton(
                         text = "Edit professional profile",
                         onClick = onEditTechnicianProfile,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    CustomOutlinedButton(
+                        text = "Manage portfolio",
+                        onClick = onManagePortfolio,
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else if (user.role == UserRole.CUSTOMER) {

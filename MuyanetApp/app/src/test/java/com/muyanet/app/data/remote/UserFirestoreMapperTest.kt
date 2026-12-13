@@ -7,6 +7,7 @@ import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.model.WorkingDay
@@ -68,6 +69,51 @@ class UserFirestoreMapperTest {
             technician,
             UserFirestoreMapper.technicianProfileFromFirestore(
                 UserFirestoreMapper.toFirestoreMap(technician)
+            )
+        )
+    }
+
+    @Test
+    fun portfolioImageMetadataMapsRoundTrip() {
+        val image = TechnicianPortfolioImage(
+            imageId = "image-123",
+            storagePath = "technicianPortfolios/technician-123/image-123",
+            downloadUrl = "https://firebasestorage.googleapis.com/v0/b/example/o/image",
+            contentType = "image/png",
+            sizeBytes = 2048,
+            createdAtMillis = 1_700_000_000_123
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(image)
+
+        assertTrue(firestoreMap["createdAt"] is Timestamp)
+        assertEquals(
+            image,
+            UserFirestoreMapper.portfolioImageFromFirestore(firestoreMap)
+        )
+    }
+
+    @Test
+    fun portfolioImageMapperRejectsUnsupportedTypesAndOversizedFiles() {
+        val validMap = UserFirestoreMapper.toFirestoreMap(
+            TechnicianPortfolioImage(
+                imageId = "image-123",
+                storagePath = "technicianPortfolios/technician-123/image-123",
+                downloadUrl = "https://firebasestorage.googleapis.com/v0/b/example/o/image",
+                contentType = "image/png",
+                sizeBytes = 2048,
+                createdAtMillis = 1_700_000_000_123
+            )
+        )
+
+        assertNull(
+            UserFirestoreMapper.portfolioImageFromFirestore(
+                validMap + ("contentType" to "image/gif")
+            )
+        )
+        assertNull(
+            UserFirestoreMapper.portfolioImageFromFirestore(
+                validMap + ("sizeBytes" to (5L * 1024 * 1024 + 1))
             )
         )
     }

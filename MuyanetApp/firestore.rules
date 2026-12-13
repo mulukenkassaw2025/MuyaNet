@@ -10,6 +10,12 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function isTechnicianOwner(uid) {
+      return isOwner(uid)
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN';
+    }
+
     function isAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -134,6 +140,36 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
         && validTechnicianProfile();
       allow delete: if isAdmin();
+    }
+
+    match /technicianProfiles/{uid}/portfolioImages/{imageId} {
+      function validPortfolioImage() {
+        let data = request.resource.data;
+        return data.keys().hasOnly([
+            'imageId', 'storagePath', 'downloadUrl', 'contentType',
+            'sizeBytes', 'createdAt'
+          ])
+          && data.keys().hasAll([
+            'imageId', 'storagePath', 'downloadUrl', 'contentType',
+            'sizeBytes', 'createdAt'
+          ])
+          && data.imageId == imageId
+          && data.storagePath == 'technicianPortfolios/' + uid + '/' + imageId
+          && data.downloadUrl is string
+          && data.downloadUrl.matches('^https://firebasestorage.googleapis.com/.*$')
+          && data.contentType in ['image/jpeg', 'image/png', 'image/webp']
+          && data.sizeBytes is int
+          && data.sizeBytes > 0
+          && data.sizeBytes <= 5 * 1024 * 1024
+          && data.createdAt is timestamp;
+      }
+
+      allow read: if signedIn();
+      allow create: if isTechnicianOwner(uid) && validPortfolioImage();
+      allow update: if false;
+      allow delete: if isTechnicianOwner(uid)
+        && resource.data.imageId == imageId
+        && resource.data.storagePath == 'technicianPortfolios/' + uid + '/' + imageId;
     }
 
     match /serviceCategories/{categoryId} {
