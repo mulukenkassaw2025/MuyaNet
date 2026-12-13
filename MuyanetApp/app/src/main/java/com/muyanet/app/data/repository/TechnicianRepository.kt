@@ -6,6 +6,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageReference
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.storage.UploadTask
@@ -14,10 +15,17 @@ import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
+import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
+import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
+import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianPortfolioImage
+import com.muyanet.app.data.model.TechnicianVerificationRequest
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.model.VerificationDocumentMetadata
+import com.muyanet.app.data.model.VerificationStatus
+import com.muyanet.app.data.model.VerificationType
 import com.muyanet.app.data.model.WorkingDaySchedule
 import com.muyanet.app.data.remote.FirebaseService
 import com.muyanet.app.data.remote.UserFirestoreMapper
@@ -25,9 +33,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 class TechnicianOperationException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
+
+data class VerificationDocumentUpload(
+    val uri: Uri,
+    val fileName: String,
+    val contentType: String,
+    val sizeBytes: Long
+)
 
 class TechnicianRepository(
     private val auth: FirebaseAuth = FirebaseService.auth,
@@ -123,7 +139,7 @@ class TechnicianRepository(
                     document.data?.let(UserFirestoreMapper::portfolioImageFromFirestore)
                         ?.takeIf { image ->
                             image.imageId == document.id &&
-                                    image.storagePath == portfolioStoragePath(technicianUid, document.id)
+                                image.storagePath == portfolioStoragePath(technicianUid, document.id)
                         }
                 }
                 .sortedByDescending { it.createdAtMillis }
@@ -264,6 +280,131 @@ class TechnicianRepository(
         }
     }
 
+    suspend fun loadVerificationRequests(
+        user: User
+    ): List<TechnicianVerificationRequest> {
+        requireTechnicianSession(user)
+        return try {
+            firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+                .whereEqualTo("technicianUid", user.uid)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val request = document.data?.let(
+                        UserFirestoreMapper::verificationRequestFromFirestore
+                    ) ?: throw TechnicianOperationException(
+                        "A saved verification request is invalid. Contact support."
+                    )
+                    if (request.requestId != document.id || request.technicianUid != user.uid) {
+                        throw TechnicianOperationException(
+                            "A saved verification request does not match your account."
+                        )
+                    }
+                    request
+                }
+                .sortedByDescending { it.submittedAtMillis }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun submitVerificationRequest(
+        user: User,
+        type: VerificationType,
+        documents: List<VerificationDocumentUpload>,
+        onProgress: (Int) -> Unit
+    ): TechnicianVerificationRequest {
+        requireTechnicianSession(user)
+        if (documents.isEmpty() || documents.size > MAX_VERIFICATION_DOCUMENTS ||
+            documents.any {
+                it.fileName.isBlank() || it.fileName.length > MAX_FILE_NAME_LENGTH ||
+                    it.fileName.any(Char::isISOControl) ||
+                    it.contentType !in SUPPORTED_VERIFICATION_DOCUMENT_TYPES ||
+                    it.sizeBytes !in 1L..MAX_VERIFICATION_DOCUMENT_SIZE_BYTES.toLong()
+            }
+        ) {
+            throw TechnicianOperationException(
+                "Choose 1 to $MAX_VERIFICATION_DOCUMENTS PDF, JPEG, PNG, or WebP documents, each no larger than 10 MB."
+            )
+        }
+        val latestRequest = loadVerificationRequests(user)
+            .firstOrNull { it.verificationType == type }
+        when (latestRequest?.status) {
+            VerificationStatus.PENDING ->
+                throw TechnicianOperationException("Your ${type.displayName.lowercase()} verification is already pending review.")
+            VerificationStatus.APPROVED ->
+                throw TechnicianOperationException("Your ${type.displayName.lowercase()} verification is already approved.")
+            VerificationStatus.REJECTED, null -> Unit
+        }
+
+        val requestDocument = firestore.collection(VERIFICATION_REQUESTS_COLLECTION).document()
+        val uploadedReferences = mutableListOf<StorageReference>()
+        var activeUploadTask: UploadTask? = null
+        var completedBytes = 0L
+        val totalBytes = documents.sumOf { it.sizeBytes }
+        try {
+            val metadataDocuments = documents.map { document ->
+                val fileExtension = document.contentType.toFileExtension()
+                val storageFileName = "${UUID.randomUUID()}.$fileExtension"
+                val storagePath =
+                    "$VERIFICATION_STORAGE_PATH/${user.uid}/${requestDocument.id}/$storageFileName"
+                val storageReference = storage.reference.child(storagePath)
+                uploadedReferences += storageReference
+                val completedBeforeThisFile = completedBytes
+                val uploadMetadata = StorageMetadata.Builder()
+                    .setContentType(document.contentType)
+                    .build()
+                val uploadTask = storageReference.putFile(document.uri, uploadMetadata)
+                activeUploadTask = uploadTask
+                uploadTask.addOnProgressListener { snapshot ->
+                    if (totalBytes > 0) {
+                        val transferred = completedBeforeThisFile + snapshot.bytesTransferred
+                        onProgress((transferred * 100 / totalBytes).toInt().coerceIn(0, 100))
+                    }
+                }
+                uploadTask.await()
+                completedBytes += document.sizeBytes
+                VerificationDocumentMetadata(
+                    fileName = document.fileName,
+                    contentType = document.contentType,
+                    sizeBytes = document.sizeBytes,
+                    storagePath = storagePath
+                )
+            }
+            val request = TechnicianVerificationRequest(
+                requestId = requestDocument.id,
+                technicianUid = user.uid,
+                verificationType = type,
+                documents = metadataDocuments,
+                status = VerificationStatus.PENDING,
+                submittedAtMillis = System.currentTimeMillis()
+            )
+            requestDocument.set(UserFirestoreMapper.toFirestoreMap(request)).await()
+            return request
+        } catch (error: CancellationException) {
+            activeUploadTask?.cancel()
+            withContext(NonCancellable) {
+                try {
+                    cleanupVerificationUploads(uploadedReferences)
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
+            throw error
+        } catch (error: TechnicianOperationException) {
+            cleanupVerificationUploadsAfterFailure(uploadedReferences, error)
+            throw error
+        } catch (error: Exception) {
+            cleanupVerificationUploadsAfterFailure(uploadedReferences, error)
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
     suspend fun saveProfile(
         user: User,
         fullName: String,
@@ -380,6 +521,54 @@ class TechnicianRepository(
     private fun portfolioStoragePath(uid: String, imageId: String): String =
         "$PORTFOLIO_STORAGE_PATH/$uid/$imageId"
 
+    private suspend fun cleanupVerificationUploadsAfterFailure(
+        uploadedReferences: List<StorageReference>,
+        originalError: Exception
+    ) {
+        try {
+            cleanupVerificationUploads(uploadedReferences)
+        } catch (cleanupError: Exception) {
+            cleanupError.addSuppressed(originalError)
+            throw TechnicianOperationException(
+                "The submission failed and one or more uploaded private files could not be removed. Refresh your verification status before retrying.",
+                cleanupError
+            )
+        }
+    }
+
+    private suspend fun cleanupVerificationUploads(
+        uploadedReferences: List<StorageReference>
+    ) {
+        var cleanupFailure: Exception? = null
+        uploadedReferences.forEach { reference ->
+            try {
+                reference.delete().await()
+            } catch (error: StorageException) {
+                if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) {
+                    if (cleanupFailure == null) cleanupFailure = error
+                    else cleanupFailure.addSuppressed(error)
+                }
+            } catch (error: Exception) {
+                if (cleanupFailure == null) cleanupFailure = error
+                else cleanupFailure.addSuppressed(error)
+            }
+        }
+        cleanupFailure?.let {
+            throw TechnicianOperationException(
+                "Could not clean up every uploaded verification file.",
+                it
+            )
+        }
+    }
+
+    private fun String.toFileExtension(): String = when (this) {
+        "application/pdf" -> "pdf"
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        else -> throw TechnicianOperationException("This verification document type is not supported.")
+    }
+
     private fun requireTechnicianSession(user: User) {
         requireAuthenticatedSession(user)
         if (user.role != UserRole.TECHNICIAN) {
@@ -421,6 +610,9 @@ class TechnicianRepository(
         const val PROFILE_PHOTOS_PATH = "profilePhotos"
         const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
         const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
+        const val VERIFICATION_STORAGE_PATH = "verificationDocuments"
+        const val VERIFICATION_REQUESTS_COLLECTION = "verificationRequests"
+        const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20
         const val MAX_SKILL_LENGTH = 60

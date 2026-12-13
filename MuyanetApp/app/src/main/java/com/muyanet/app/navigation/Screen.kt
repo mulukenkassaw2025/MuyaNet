@@ -9,5 +9,6 @@ object Screen {
     const val TechnicianProfileSetup = "technician/profile/setup"
     const val TechnicianProfileEdit = "technician/profile/edit"
     const val TechnicianPortfolio = "technician/portfolio"
+    const val TechnicianVerification = "technician/verification"
     const val Home = "home"
 }

@@ -29,7 +29,7 @@ service bookings, appointments, or payments.
 | --- | --- | --- |
 | `users` | Firebase Auth UID | Shared account and role data for customers, technicians, and admins. |
 | `customerProfiles` | Same UID as `users` | Optional customer-specific data. |
-| `technicianProfiles` | Same UID as `users` | Public professional directory profile and verification-status summaries. |
+| `technicianProfiles` | Same UID as `users` | Public professional directory profile. |
 | `serviceCategories` | Stable category ID | Categories used to classify and find technicians. |
 | `verificationRequests` | Firestore-generated ID | Technician identity/professional verification submissions and decisions. |
 | `reviews` | Firestore-generated ID | Customer-submitted ratings and feedback. |
@@ -107,8 +107,6 @@ documents or reviewer-only notes.
 | `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
 | `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
 | `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
-| `identityVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
-| `professionalVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
 | `averageRating` | number | Yes | Derived average of approved reviews; initialize to `0`. |
 | `reviewCount` | integer | Yes | Number of approved reviews; initialize to `0`. |
 | `createdAt` | Timestamp | Yes | Profile creation time. |
@@ -157,21 +155,24 @@ Only the owning technician and authorized admins may access request details.
 
 | Field | Firestore type | Required | Meaning |
 | --- | --- | --- | --- |
+| `requestId` | string | Yes | Same as the Firestore document ID. |
 | `technicianUid` | string | Yes | UID of the technician being verified. |
 | `verificationType` | string enum | Yes | `IDENTITY` or `PROFESSIONAL`. |
 | `documentPaths` | array of strings | Yes | Private Cloud Storage object paths for submitted evidence. |
+| `documentMetadata` | array of maps | Yes | Per-document `fileName`, `contentType`, `sizeBytes`, and `storagePath`; storage paths must match `documentPaths`. |
 | `status` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
 | `submittedAt` | Timestamp | Yes | Submission time. |
 | `reviewedByUid` | string | No | Admin UID that made the decision. |
 | `reviewedAt` | Timestamp | No | Decision time. |
-| `reviewerNote` | string | No | Admin-only review note; never expose in public profile reads. |
 | `rejectionReason` | string | No | User-facing explanation when rejected. |
 
 Store evidence under a private Storage path such as
-`verificationDocuments/{technicianUid}/{requestId}/{fileName}`. The profile's
-verification status is a public summary only; it is not proof of skills or
-service quality. Set the corresponding status on the technician profile when
-an admin decides the request.
+`verificationDocuments/{technicianUid}/{requestId}/{fileName}`. Verification
+status is derived from the latest request for each verification
+type; no request means `NOT_SUBMITTED`. Technicians can create only `PENDING`
+requests and cannot update or delete submitted requests. An administrator
+controls status changes and rejection feedback. Resubmission creates a new
+request, preserving the previous decision and its evidence.
 
 ### `reviews/{reviewId}`
 
