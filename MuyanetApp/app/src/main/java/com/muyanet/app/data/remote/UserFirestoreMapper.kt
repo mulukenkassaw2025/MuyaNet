@@ -1,12 +1,15 @@
 package com.muyanet.app.data.remote
 
 import com.google.firebase.Timestamp
+import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
+import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.model.WorkingDay
@@ -122,6 +125,34 @@ object UserFirestoreMapper {
             telegramUsername = data["telegramUsername"] as? String,
             availabilityStatus = availabilityStatus,
             workingHours = workingHours
+        )
+    }
+
+    fun toFirestoreMap(image: TechnicianPortfolioImage): Map<String, Any?> = mapOf(
+        "imageId" to image.imageId,
+        "storagePath" to image.storagePath,
+        "downloadUrl" to image.downloadUrl,
+        "contentType" to image.contentType,
+        "sizeBytes" to image.sizeBytes,
+        "createdAt" to image.createdAtMillis.toTimestamp()
+    )
+
+    fun portfolioImageFromFirestore(data: Map<String, Any?>): TechnicianPortfolioImage? {
+        val imageId = (data["imageId"] as? String)?.takeIf(String::isNotBlank) ?: return null
+        val storagePath = (data["storagePath"] as? String)?.takeIf(String::isNotBlank) ?: return null
+        val downloadUrl = (data["downloadUrl"] as? String)?.takeIf(String::isNotBlank) ?: return null
+        val contentType = (data["contentType"] as? String)
+            ?.takeIf { it in SUPPORTED_PORTFOLIO_IMAGE_TYPES } ?: return null
+        val sizeBytes = (data["sizeBytes"] as? Number)?.toLong()
+            ?.takeIf { it in 1L..MAX_PORTFOLIO_IMAGE_SIZE_BYTES.toLong() } ?: return null
+        val createdAtMillis = data["createdAt"].toEpochMillis() ?: return null
+        return TechnicianPortfolioImage(
+            imageId = imageId,
+            storagePath = storagePath,
+            downloadUrl = downloadUrl,
+            contentType = contentType,
+            sizeBytes = sizeBytes,
+            createdAtMillis = createdAtMillis
         )
     }
 

@@ -7,17 +7,24 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.UploadTask
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.ServiceArea
+import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
+import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.model.WorkingDaySchedule
 import com.muyanet.app.data.remote.FirebaseService
 import com.muyanet.app.data.remote.UserFirestoreMapper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 class TechnicianOperationException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
@@ -91,6 +98,166 @@ class TechnicianRepository(
         } catch (error: CancellationException) {
             throw error
         } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadPortfolioImages(
+        user: User,
+        technicianUid: String = user.uid
+    ): List<TechnicianPortfolioImage> {
+        requireAuthenticatedSession(user)
+        if (technicianUid.isBlank()) {
+            throw TechnicianOperationException("The technician profile could not be found.")
+        }
+        return try {
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(technicianUid)
+                .collection(PORTFOLIO_IMAGES_COLLECTION)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { document ->
+                    document.data?.let(UserFirestoreMapper::portfolioImageFromFirestore)
+                        ?.takeIf { image ->
+                            image.imageId == document.id &&
+                                    image.storagePath == portfolioStoragePath(technicianUid, document.id)
+                        }
+                }
+                .sortedByDescending { it.createdAtMillis }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun uploadPortfolioImage(
+        user: User,
+        uri: Uri,
+        contentType: String,
+        sizeBytes: Long,
+        onProgress: (Int) -> Unit
+    ): TechnicianPortfolioImage {
+        requireTechnicianSession(user)
+        if (contentType !in SUPPORTED_PORTFOLIO_IMAGE_TYPES ||
+            sizeBytes !in 1L..MAX_PORTFOLIO_IMAGE_SIZE_BYTES.toLong()
+        ) {
+            throw TechnicianOperationException(
+                "Choose a JPEG, PNG, or WebP image no larger than 5 MB."
+            )
+        }
+
+        val imageDocument = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+            .document(user.uid)
+            .collection(PORTFOLIO_IMAGES_COLLECTION)
+            .document()
+        val path = portfolioStoragePath(user.uid, imageDocument.id)
+        val storageReference = storage.reference.child(path)
+        var uploadTask: UploadTask? = null
+        var uploadCompleted = false
+        var metadataSaved = false
+        suspend fun rollbackUploadedImage() {
+            var cleanupFailure: Exception? = null
+            try {
+                if (imageDocument.get().await().exists()) {
+                    imageDocument.delete().await()
+                }
+            } catch (error: Exception) {
+                cleanupFailure = error
+            }
+            try {
+                storageReference.delete().await()
+            } catch (error: StorageException) {
+                if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) {
+                    if (cleanupFailure == null) cleanupFailure = error
+                    else cleanupFailure.addSuppressed(error)
+                }
+            } catch (error: Exception) {
+                if (cleanupFailure == null) cleanupFailure = error
+                else cleanupFailure.addSuppressed(error)
+            }
+            cleanupFailure?.let { throw it }
+        }
+        try {
+            val metadata = StorageMetadata.Builder()
+                .setContentType(contentType)
+                .build()
+            uploadTask = storageReference.putFile(uri, metadata)
+            uploadTask.addOnProgressListener { snapshot ->
+                if (snapshot.totalByteCount > 0) {
+                    onProgress(
+                        (snapshot.bytesTransferred * 100 / snapshot.totalByteCount)
+                            .toInt()
+                            .coerceIn(0, 100)
+                    )
+                }
+            }
+            uploadTask.await()
+            uploadCompleted = true
+            val image = TechnicianPortfolioImage(
+                imageId = imageDocument.id,
+                storagePath = path,
+                downloadUrl = storageReference.downloadUrl.await().toString(),
+                contentType = contentType,
+                sizeBytes = sizeBytes,
+                createdAtMillis = System.currentTimeMillis()
+            )
+            imageDocument.set(UserFirestoreMapper.toFirestoreMap(image)).await()
+            metadataSaved = true
+            return image
+        } catch (error: CancellationException) {
+            uploadTask?.cancel()
+            if ((uploadCompleted || uploadTask?.isSuccessful == true) && !metadataSaved) {
+                withContext(NonCancellable) {
+                    try {
+                        rollbackUploadedImage()
+                    } catch (cleanupError: Exception) {
+                        error.addSuppressed(cleanupError)
+                    }
+                }
+            }
+            throw error
+        } catch (error: Exception) {
+            if ((uploadCompleted || uploadTask?.isSuccessful == true) && !metadataSaved) {
+                try {
+                    rollbackUploadedImage()
+                } catch (cleanupError: Exception) {
+                    throw TechnicianOperationException(
+                        "The image uploaded, but saving its details failed and the uploaded file could not be cleaned up.",
+                        cleanupError
+                    )
+                }
+            }
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun deletePortfolioImage(
+        user: User,
+        image: TechnicianPortfolioImage
+    ) {
+        requireTechnicianSession(user)
+        if (image.imageId.isBlank() ||
+            image.storagePath != portfolioStoragePath(user.uid, image.imageId)
+        ) {
+            throw TechnicianOperationException("The portfolio image reference is invalid.")
+        }
+        try {
+            try {
+                storage.reference.child(image.storagePath).delete().await()
+            } catch (error: StorageException) {
+                if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw error
+            }
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(user.uid)
+                .collection(PORTFOLIO_IMAGES_COLLECTION)
+                .document(image.imageId)
+                .delete()
+                .await()
+        } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
@@ -210,6 +377,9 @@ class TechnicianRepository(
         return photoReference.downloadUrl.await().toString()
     }
 
+    private fun portfolioStoragePath(uid: String, imageId: String): String =
+        "$PORTFOLIO_STORAGE_PATH/$uid/$imageId"
+
     private fun requireTechnicianSession(user: User) {
         requireAuthenticatedSession(user)
         if (user.role != UserRole.TECHNICIAN) {
@@ -227,7 +397,7 @@ class TechnicianRepository(
         is FirebaseNetworkException -> "Network error. Check your connection and try again."
         is FirebaseFirestoreException -> when (code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "Firestore denied this profile request. Check the deployed Firestore rules."
+                "Firestore denied this request. Check the deployed Firestore rules."
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
                 "Your session expired. Sign in again to continue."
             else -> "Firestore could not complete this profile request (${code.name}). Please try again."
@@ -236,12 +406,12 @@ class TechnicianRepository(
             StorageException.ERROR_NOT_AUTHENTICATED ->
                 "Your session expired while uploading the photo. Sign in again."
             StorageException.ERROR_NOT_AUTHORIZED ->
-                "Storage denied this photo upload. Check the deployed Storage rules."
+                "Storage denied this file operation. Check the deployed Storage rules."
             StorageException.ERROR_OBJECT_NOT_FOUND ->
-                "The selected photo could not be found. Choose it again."
-            else -> "The profile photo could not be uploaded. Please try again."
+                "The requested Storage object could not be found."
+            else -> "Firebase Storage could not complete this file request. Please try again."
         }
-        else -> "Something went wrong while saving the technician profile. Please try again."
+        else -> "Something went wrong while completing the technician operation. Please try again."
     }
 
     private companion object {
@@ -249,6 +419,8 @@ class TechnicianRepository(
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
         const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
         const val PROFILE_PHOTOS_PATH = "profilePhotos"
+        const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
+        const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20
         const val MAX_SKILL_LENGTH = 60

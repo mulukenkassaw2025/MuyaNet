@@ -107,7 +107,6 @@ documents or reviewer-only notes.
 | `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
 | `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
 | `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
-| `portfolioImagePaths` | array of strings | No | Cloud Storage object paths for portfolio images. |
 | `identityVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
 | `professionalVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
 | `averageRating` | number | Yes | Derived average of approved reviews; initialize to `0`. |
@@ -117,6 +116,25 @@ documents or reviewer-only notes.
 
 `averageRating` and `reviewCount` are derived from approved `reviews` and must
 not be trusted from arbitrary client writes.
+
+### `technicianProfiles/{uid}/portfolioImages/{imageId}`
+
+One metadata document per portfolio image. Store the image object at
+`technicianPortfolios/{uid}/{imageId}` in Firebase Storage.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `imageId` | string | Yes | Same as the Firestore document ID. |
+| `storagePath` | string | Yes | Technician-owned Storage object path. |
+| `downloadUrl` | string | Yes | Firebase Storage download URL used by authenticated profile viewers. |
+| `contentType` | string enum | Yes | `image/jpeg`, `image/png`, or `image/webp`. |
+| `sizeBytes` | integer | Yes | File size, greater than zero and at most 5 MiB. |
+| `createdAt` | Timestamp | Yes | Upload time. |
+
+Only the owning technician may create or delete portfolio objects and metadata.
+Authenticated users may read portfolio metadata and images through technician
+profiles. Storage and Firestore rules enforce ownership and the supported
+content types and size limit.
 
 ### `serviceCategories/{categoryId}`
 

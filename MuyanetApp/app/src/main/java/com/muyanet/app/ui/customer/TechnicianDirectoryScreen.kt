@@ -2,15 +2,19 @@ package com.muyanet.app.ui.customer
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.components.CustomOutlinedButton
@@ -27,6 +32,7 @@ import com.muyanet.app.ui.components.CustomTextField
 import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
+import com.muyanet.app.ui.components.PortfolioImagePreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -141,8 +147,10 @@ fun TechnicianDirectoryScreen(
             )
             else -> visibleProfiles.forEach { profile ->
                 TechnicianProfileCard(
+                    user = user,
                     profile = profile,
-                    categoriesById = categoriesById
+                    categoriesById = categoriesById,
+                    repository = repository
                 )
             }
         }
@@ -151,9 +159,19 @@ fun TechnicianDirectoryScreen(
 
 @Composable
 private fun TechnicianProfileCard(
+    user: User,
     profile: TechnicianProfile,
-    categoriesById: Map<String, ServiceCategory>
+    categoriesById: Map<String, ServiceCategory>,
+    repository: TechnicianRepository
 ) {
+    var portfolioImages by remember(profile.uid) {
+        mutableStateOf(emptyList<TechnicianPortfolioImage>())
+    }
+    var isPortfolioVisible by remember(profile.uid) { mutableStateOf(false) }
+    var isPortfolioLoading by remember(profile.uid) { mutableStateOf(false) }
+    var portfolioError by remember(profile.uid) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -188,6 +206,56 @@ private fun TechnicianProfileCard(
             Text("Phone: ${profile.phoneNumber.orEmpty()}")
             profile.telegramUsername?.let { Text("Telegram: @$it") }
             Text(profile.biography.orEmpty())
+            CustomOutlinedButton(
+                text = if (isPortfolioVisible) "Hide portfolio" else "View portfolio",
+                onClick = {
+                    if (isPortfolioVisible) {
+                        isPortfolioVisible = false
+                    } else {
+                        isPortfolioVisible = true
+                        isPortfolioLoading = true
+                        portfolioError = null
+                        scope.launch {
+                            try {
+                                portfolioImages =
+                                    repository.loadPortfolioImages(user, profile.uid)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                portfolioError =
+                                    error.message ?: "Could not load this portfolio."
+                            } finally {
+                                isPortfolioLoading = false
+                            }
+                        }
+                    }
+                },
+                enabled = !isPortfolioLoading,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (isPortfolioVisible) {
+                when {
+                    isPortfolioLoading -> LoadingIndicator(message = "Loading portfolio…")
+                    portfolioError != null ->
+                        FeedbackMessage(portfolioError!!, FeedbackType.ERROR)
+                    portfolioImages.isEmpty() -> Text(
+                        "This technician has not added portfolio images yet.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    else -> Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        portfolioImages.forEach { image ->
+                            PortfolioImagePreview(
+                                downloadUrl = image.downloadUrl,
+                                contentDescription = "Portfolio image by ${profile.displayName}",
+                                modifier = Modifier.size(160.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
