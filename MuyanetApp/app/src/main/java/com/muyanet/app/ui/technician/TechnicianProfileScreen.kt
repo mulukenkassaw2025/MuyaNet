@@ -662,14 +662,16 @@ fun TechnicianProfileScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        if (profile?.isComplete == true || feedback?.second == FeedbackType.SUCCESS) {
-            CustomOutlinedButton(
-                text = "Back to MuyaNet",
-                onClick = onHome,
-                enabled = !isSaving,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        CustomOutlinedButton(
+            text = if (profile?.isComplete == true || feedback?.second == FeedbackType.SUCCESS) {
+                "Back to MuyaNet"
+            } else {
+                "View technician dashboard"
+            },
+            onClick = onHome,
+            enabled = !isSaving,
+            modifier = Modifier.fillMaxWidth()
+        )
         CustomOutlinedButton(
             text = "Sign out",
             onClick = onSignOut,

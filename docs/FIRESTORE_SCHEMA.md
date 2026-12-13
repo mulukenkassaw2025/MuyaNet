@@ -107,13 +107,12 @@ documents or reviewer-only notes.
 | `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
 | `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
 | `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
-| `averageRating` | number | Yes | Derived average of approved reviews; initialize to `0`. |
-| `reviewCount` | integer | Yes | Number of approved reviews; initialize to `0`. |
 | `createdAt` | Timestamp | Yes | Profile creation time. |
 | `updatedAt` | Timestamp | Yes | Last profile update time. |
 
-`averageRating` and `reviewCount` are derived from approved `reviews` and must
-not be trusted from arbitrary client writes.
+The technician dashboard derives its average rating and review count from
+approved `reviews`. These aggregate values are not stored in the technician
+profile or accepted from client writes.
 
 ### `technicianProfiles/{uid}/portfolioImages/{imageId}`
 
@@ -265,8 +264,9 @@ proposal.
   approved reviews. They may create their own favorites, reviews, and
   complaints, but may not approve or moderate them.
 - Technicians may edit their own permitted public profile fields and submit
-  verification requests. They may read their own verification status, not
-  another technician's private evidence.
+  verification requests. They may read their own verification status and
+  feedback; they cannot read another technician's private evidence or dashboard
+  data.
 - Only authorized admins may change roles/account status, manage categories,
   decide verification requests, moderate reviews, or resolve complaints.
 - Do not allow clients to directly write derived technician ratings or
@@ -302,5 +302,7 @@ The Kotlin models currently define `User`, `CustomerProfile`, and
 `TechnicianProfile`, and `UserFirestoreMapper` maps those models. The technician
 profile mapper stores `serviceArea` as a map containing `city` and `kebele`,
 and stores working schedules as weekday/time maps. The profile screen and
-Firestore rules validate availability status and working-hour entries. Other
-proposed collections and fields in this document may not yet be implemented.
+Firestore rules validate availability status and working-hour entries. The
+technician dashboard reads reviews for the signed-in technician and derives
+rating totals from approved reviews. Other proposed collections and fields in
+this document may not yet be implemented.

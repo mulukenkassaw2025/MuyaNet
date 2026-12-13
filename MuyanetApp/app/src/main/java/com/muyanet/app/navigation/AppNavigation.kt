@@ -31,6 +31,8 @@ import com.muyanet.app.ui.auth.AuthEntryScreen
 import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
+import com.muyanet.app.ui.technician.TechnicianAvailabilityScreen
+import com.muyanet.app.ui.technician.TechnicianDashboardScreen
 import com.muyanet.app.ui.technician.TechnicianProfileScreen
 import com.muyanet.app.ui.technician.TechnicianPortfolioScreen
 import com.muyanet.app.ui.technician.TechnicianVerificationScreen
@@ -70,6 +72,7 @@ fun AppNavigation(
                             current !in setOf(
                         Screen.TechnicianProfileSetup,
                         Screen.TechnicianProfileEdit,
+                        Screen.TechnicianAvailability,
                         Screen.TechnicianPortfolio,
                         Screen.TechnicianVerification,
                         Screen.Home
@@ -90,6 +93,7 @@ fun AppNavigation(
                         Screen.Home,
                         Screen.TechnicianProfileSetup,
                         Screen.TechnicianProfileEdit,
+                        Screen.TechnicianAvailability,
                         Screen.TechnicianPortfolio,
                         Screen.TechnicianVerification
                     )
@@ -120,6 +124,7 @@ fun AppNavigation(
                 authRepository = authRepository,
                 technicianRepository = technicianRepository,
                 onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) },
+                onManageAvailability = { goTo(Screen.TechnicianAvailability) },
                 onManagePortfolio = { goTo(Screen.TechnicianPortfolio) },
                 onManageVerification = { goTo(Screen.TechnicianVerification) }
             )
@@ -144,6 +149,15 @@ fun AppNavigation(
                 authRepository = authRepository,
                 technicianRepository = technicianRepository,
                 returnHomeWhenComplete = false,
+                onHome = { navController.navigateUp() }
+            )
+        }
+        composable(Screen.TechnicianAvailability) {
+            TechnicianAvailabilityDestination(
+                authState = authState,
+                authRepository = authRepository,
+                technicianRepository = technicianRepository,
+                onEditProfile = { goTo(Screen.TechnicianProfileEdit) },
                 onHome = { navController.navigateUp() }
             )
         }
@@ -270,6 +284,45 @@ private fun TechnicianPortfolioDestination(
 }
 
 @Composable
+private fun TechnicianAvailabilityDestination(
+    authState: AuthState,
+    authRepository: AuthRepository,
+    technicianRepository: TechnicianRepository,
+    onEditProfile: () -> Unit,
+    onHome: () -> Unit
+) {
+    when (authState) {
+        is AuthState.SignedIn -> {
+            val user = authState.user
+            if (user.role == UserRole.TECHNICIAN) {
+                TechnicianAvailabilityScreen(
+                    user = user,
+                    repository = technicianRepository,
+                    onEditProfile = onEditProfile,
+                    onHome = onHome,
+                    onSignOut = authRepository::signOut
+                )
+            } else {
+                IssueScreen(
+                    title = "Technician account required",
+                    message = "Sign in with a technician account to manage availability.",
+                    onSignOut = authRepository::signOut
+                )
+            }
+        }
+        is AuthState.ProfileError -> IssueScreen(
+            title = "Profile unavailable",
+            message = authState.message,
+            onSignOut = authRepository::signOut
+        )
+        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
+            modifier = Modifier.padding(24.dp),
+            message = "Checking your account…"
+        )
+    }
+}
+
+@Composable
 private fun TechnicianProfileDestination(
     authState: AuthState,
     authRepository: AuthRepository,
@@ -362,51 +415,51 @@ private fun HomeScreen(
     authRepository: AuthRepository,
     technicianRepository: TechnicianRepository,
     onEditTechnicianProfile: () -> Unit = {},
+    onManageAvailability: () -> Unit = {},
     onManagePortfolio: () -> Unit = {},
     onManageVerification: () -> Unit = {}
 ) {
     when (authState) {
         is AuthState.SignedIn -> {
-            val user = (authState as AuthState.SignedIn).user
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text("Welcome, ${user.displayName}", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "You are signed in as ${user.role.name.lowercase()}.",
-                    style = MaterialTheme.typography.bodyLarge
+            val user = authState.user
+            if (user.role == UserRole.TECHNICIAN) {
+                TechnicianDashboardScreen(
+                    user = user,
+                    repository = technicianRepository,
+                    onEditProfile = onEditTechnicianProfile,
+                    onManageAvailability = onManageAvailability,
+                    onManagePortfolio = onManagePortfolio,
+                    onManageVerification = onManageVerification,
+                    onSignOut = authRepository::signOut
                 )
-                if (user.role == UserRole.TECHNICIAN) {
-                    CustomOutlinedButton(
-                        text = "Edit professional profile",
-                        onClick = onEditTechnicianProfile,
-                        modifier = Modifier.fillMaxWidth()
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        "Welcome, ${user.displayName}",
+                        style = MaterialTheme.typography.headlineMedium
                     )
-                    CustomOutlinedButton(
-                        text = "Manage portfolio",
-                        onClick = onManagePortfolio,
-                        modifier = Modifier.fillMaxWidth()
+                    Text(
+                        "You are signed in as ${user.role.name.lowercase()}.",
+                        style = MaterialTheme.typography.bodyLarge
                     )
+                    if (user.role == UserRole.CUSTOMER) {
+                        TechnicianDirectoryScreen(
+                            user = user,
+                            repository = technicianRepository
+                        )
+                    }
                     CustomOutlinedButton(
-                        text = "Verification documents",
-                        onClick = onManageVerification,
+                        text = "Sign out",
+                        onClick = authRepository::signOut,
                         modifier = Modifier.fillMaxWidth()
-                    )
-                } else if (user.role == UserRole.CUSTOMER) {
-                    TechnicianDirectoryScreen(
-                        user = user,
-                        repository = technicianRepository
                     )
                 }
-                CustomOutlinedButton(
-                    text = "Sign out",
-                    onClick = authRepository::signOut,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
         AuthState.Loading -> LoadingIndicator(

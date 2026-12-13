@@ -23,6 +23,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'ACTIVE';
     }
 
+    function isActiveCustomer() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'CUSTOMER'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'ACTIVE';
+    }
+
     function validWorkingDaySchedule(entry) {
       return entry is map
         && entry.keys().hasOnly(['dayOfWeek', 'startLocalTime', 'endLocalTime'])
@@ -245,6 +252,12 @@ service cloud.firestore {
         && (request.resource.data.rejectionReason == null
           || request.resource.data.rejectionReason is string);
       allow delete: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if isAdmin()
+        || isTechnicianOwner(resource.data.technicianUid)
+        || (isActiveCustomer() && resource.data.moderationStatus == 'APPROVED');
     }
 
     match /serviceCategories/{categoryId} {

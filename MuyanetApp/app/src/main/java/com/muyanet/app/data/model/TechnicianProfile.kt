@@ -51,23 +51,28 @@ data class TechnicianProfile(
     val availabilityStatus: AvailabilityStatus = AvailabilityStatus.OFF_DUTY,
     val workingHours: List<WorkingDaySchedule> = emptyList()
 ) {
-    val isComplete: Boolean
-        get() = displayName?.isNotBlank() == true &&
-                biography?.isNotBlank() == true &&
-                serviceCategoryIds.isNotEmpty() &&
-                serviceCategoryIds.all(String::isNotBlank) &&
-                skills.isNotEmpty() &&
-                skills.all(String::isNotBlank) &&
-                yearsExperience != null &&
-                yearsExperience >= 0 &&
-                serviceArea?.let { it.city.isNotBlank() && it.kebele.isNotBlank() } == true &&
+    val completionPercent: Int
+        get() {
+            val sections = listOf(
+                displayName?.isNotBlank() == true,
+                biography?.isNotBlank() == true,
+                serviceCategoryIds.isNotEmpty() && serviceCategoryIds.all(String::isNotBlank),
+                skills.isNotEmpty() && skills.all(String::isNotBlank),
+                yearsExperience != null && yearsExperience >= 0,
+                serviceArea?.let { it.city.isNotBlank() && it.kebele.isNotBlank() } == true,
                 phoneNumber?.let {
                     it.matches(PHONE_REGEX) && it.count(Char::isDigit) in 7..20
                 } == true &&
-                (telegramUsername?.let {
-                    it.isBlank() || it.matches(TELEGRAM_USERNAME_REGEX)
-                } ?: true) &&
+                        (telegramUsername?.let {
+                            it.isBlank() || it.matches(TELEGRAM_USERNAME_REGEX)
+                        } ?: true),
                 workingHours.distinctBy { it.dayOfWeek }.size == workingHours.size &&
-                workingHours.all(WorkingDaySchedule::isValid) &&
-                (availabilityStatus == AvailabilityStatus.OFF_DUTY || workingHours.isNotEmpty())
+                        workingHours.all(WorkingDaySchedule::isValid) &&
+                        (availabilityStatus == AvailabilityStatus.OFF_DUTY || workingHours.isNotEmpty())
+            )
+            return sections.count { it } * 100 / sections.size
+        }
+
+    val isComplete: Boolean
+        get() = completionPercent == 100
 }

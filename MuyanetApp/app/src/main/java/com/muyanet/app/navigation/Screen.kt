@@ -8,6 +8,7 @@ object Screen {
     const val PasswordReset = "auth/password-reset"
     const val TechnicianProfileSetup = "technician/profile/setup"
     const val TechnicianProfileEdit = "technician/profile/edit"
+    const val TechnicianAvailability = "technician/availability"
     const val TechnicianPortfolio = "technician/portfolio"
     const val TechnicianVerification = "technician/verification"
     const val Home = "home"
