@@ -8,10 +8,14 @@ import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianPortfolioImage
+import com.muyanet.app.data.model.TechnicianVerificationRequest
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.model.WorkingDay
 import com.muyanet.app.data.model.WorkingDaySchedule
+import com.muyanet.app.data.model.VerificationDocumentMetadata
+import com.muyanet.app.data.model.VerificationStatus
+import com.muyanet.app.data.model.VerificationType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -114,6 +118,61 @@ class UserFirestoreMapperTest {
         assertNull(
             UserFirestoreMapper.portfolioImageFromFirestore(
                 validMap + ("sizeBytes" to (5L * 1024 * 1024 + 1))
+            )
+        )
+    }
+
+    @Test
+    fun verificationRequestMapsRoundTripWithPrivateDocumentReferences() {
+        val request = TechnicianVerificationRequest(
+            requestId = "request-123",
+            technicianUid = "technician-123",
+            verificationType = VerificationType.IDENTITY,
+            documents = listOf(
+                VerificationDocumentMetadata(
+                    fileName = "identity-card.pdf",
+                    contentType = "application/pdf",
+                    sizeBytes = 8192,
+                    storagePath = "verificationDocuments/technician-123/request-123/file.pdf"
+                )
+            ),
+            status = VerificationStatus.REJECTED,
+            submittedAtMillis = 1_700_000_000_123,
+            rejectionReason = "The image is unclear."
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(request)
+
+        assertTrue(firestoreMap["submittedAt"] is Timestamp)
+        assertEquals(
+            request,
+            UserFirestoreMapper.verificationRequestFromFirestore(firestoreMap)
+        )
+    }
+
+    @Test
+    fun verificationRequestMapperRejectsMismatchedDocumentPaths() {
+        val request = TechnicianVerificationRequest(
+            requestId = "request-123",
+            technicianUid = "technician-123",
+            verificationType = VerificationType.PROFESSIONAL,
+            documents = listOf(
+                VerificationDocumentMetadata(
+                    fileName = "certificate.png",
+                    contentType = "image/png",
+                    sizeBytes = 4096,
+                    storagePath = "verificationDocuments/technician-123/request-123/certificate.png"
+                )
+            ),
+            status = VerificationStatus.PENDING,
+            submittedAtMillis = 1_700_000_000_123
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(request)
+
+        assertNull(
+            UserFirestoreMapper.verificationRequestFromFirestore(
+                firestoreMap + ("documentPaths" to listOf("verificationDocuments/other/file"))
             )
         )
     }

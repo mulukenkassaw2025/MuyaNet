@@ -8,6 +8,19 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/users/$(uid)).data.role == 'TECHNICIAN';
     }
 
+    function isActiveAdmin() {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'ADMIN'
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.accountStatus == 'ACTIVE';
+    }
+
+    function canDeleteUnsubmittedVerificationFile(uid, requestId) {
+      return isTechnicianOwner(uid)
+        && !firestore.exists(
+          /databases/(default)/documents/verificationRequests/$(requestId)
+        );
+    }
+
     match /profilePhotos/{uid}/profile.jpg {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
@@ -23,6 +36,19 @@ service firebase.storage {
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
       allow delete: if isTechnicianOwner(uid);
+    }
+
+    match /verificationDocuments/{uid}/{requestId}/{fileName} {
+      allow read: if isTechnicianOwner(uid) || isActiveAdmin();
+      allow create: if isTechnicianOwner(uid)
+        && !firestore.exists(
+          /databases/(default)/documents/verificationRequests/$(requestId)
+        )
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType
+          in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+      allow delete: if isActiveAdmin()
+        || canDeleteUnsubmittedVerificationFile(uid, requestId);
     }
   }
 }

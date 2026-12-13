@@ -50,6 +50,46 @@ service cloud.firestore {
         && (hours.size() < 7 || validWorkingDaySchedule(hours[6]));
     }
 
+    function validVerificationDocument(entry, uid, requestId) {
+      return entry is map
+        && entry.keys().hasOnly(['fileName', 'contentType', 'sizeBytes', 'storagePath'])
+        && entry.keys().hasAll(['fileName', 'contentType', 'sizeBytes', 'storagePath'])
+        && entry.fileName is string
+        && entry.fileName.size() > 0
+        && entry.fileName.size() <= 255
+        && entry.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && entry.sizeBytes is int
+        && entry.sizeBytes > 0
+        && entry.sizeBytes <= 10 * 1024 * 1024
+        && entry.storagePath is string
+        && entry.storagePath.matches(
+          '^verificationDocuments/' + uid + '/' + requestId + '/[A-Za-z0-9._-]+$'
+        );
+    }
+
+    function validVerificationDocuments(data, uid, requestId) {
+      return data.documentPaths is list
+        && data.documentMetadata is list
+        && data.documentPaths.size() > 0
+        && data.documentPaths.size() <= 5
+        && data.documentMetadata.size() == data.documentPaths.size()
+        && (data.documentPaths.size() < 1 ||
+          (validVerificationDocument(data.documentMetadata[0], uid, requestId)
+            && data.documentPaths[0] == data.documentMetadata[0].storagePath))
+        && (data.documentPaths.size() < 2 ||
+          (validVerificationDocument(data.documentMetadata[1], uid, requestId)
+            && data.documentPaths[1] == data.documentMetadata[1].storagePath))
+        && (data.documentPaths.size() < 3 ||
+          (validVerificationDocument(data.documentMetadata[2], uid, requestId)
+            && data.documentPaths[2] == data.documentMetadata[2].storagePath))
+        && (data.documentPaths.size() < 4 ||
+          (validVerificationDocument(data.documentMetadata[3], uid, requestId)
+            && data.documentPaths[3] == data.documentMetadata[3].storagePath))
+        && (data.documentPaths.size() < 5 ||
+          (validVerificationDocument(data.documentMetadata[4], uid, requestId)
+            && data.documentPaths[4] == data.documentMetadata[4].storagePath));
+    }
+
     function validPublicUserCreate(uid) {
       let data = request.resource.data;
       return data.keys().hasAll([
@@ -170,6 +210,41 @@ service cloud.firestore {
       allow delete: if isTechnicianOwner(uid)
         && resource.data.imageId == imageId
         && resource.data.storagePath == 'technicianPortfolios/' + uid + '/' + imageId;
+    }
+
+    match /verificationRequests/{requestId} {
+      function validTechnicianSubmission() {
+        let data = request.resource.data;
+        return data.keys().hasOnly([
+            'requestId', 'technicianUid', 'verificationType', 'documentPaths',
+            'documentMetadata', 'status', 'submittedAt', 'rejectionReason'
+          ])
+          && data.keys().hasAll([
+            'requestId', 'technicianUid', 'verificationType', 'documentPaths',
+            'documentMetadata', 'status', 'submittedAt', 'rejectionReason'
+          ])
+          && data.requestId == requestId
+          && data.technicianUid is string
+          && data.verificationType in ['IDENTITY', 'PROFESSIONAL']
+          && validVerificationDocuments(data, data.technicianUid, requestId)
+          && data.status == 'PENDING'
+          && data.submittedAt is timestamp
+          && data.rejectionReason == null;
+      }
+
+      allow create: if isTechnicianOwner(request.resource.data.technicianUid)
+        && validTechnicianSubmission();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.technicianUid == request.auth.uid);
+      allow update: if isAdmin()
+        && resource.data.status == 'PENDING'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'rejectionReason', 'reviewedByUid', 'reviewedAt'
+        ])
+        && request.resource.data.status in ['APPROVED', 'REJECTED']
+        && (request.resource.data.rejectionReason == null
+          || request.resource.data.rejectionReason is string);
+      allow delete: if isAdmin();
     }
 
     match /serviceCategories/{categoryId} {
