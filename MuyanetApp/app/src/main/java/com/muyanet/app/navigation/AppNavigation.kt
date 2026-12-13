@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.auth.AuthEntryScreen
 import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
+import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
 import com.muyanet.app.ui.technician.TechnicianProfileScreen
 import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.CustomOutlinedButton
@@ -109,6 +112,7 @@ fun AppNavigation(
             HomeScreen(
                 authState = authState,
                 authRepository = authRepository,
+                technicianRepository = technicianRepository,
                 onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) }
             )
         }
@@ -258,6 +262,7 @@ private fun StartScreen(
 private fun HomeScreen(
     authState: AuthState,
     authRepository: AuthRepository,
+    technicianRepository: TechnicianRepository,
     onEditTechnicianProfile: () -> Unit = {}
 ) {
     when (authState) {
@@ -266,6 +271,7 @@ private fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -279,6 +285,11 @@ private fun HomeScreen(
                         text = "Edit professional profile",
                         onClick = onEditTechnicianProfile,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (user.role == UserRole.CUSTOMER) {
+                    TechnicianDirectoryScreen(
+                        user = user,
+                        repository = technicianRepository
                     )
                 }
                 CustomOutlinedButton(

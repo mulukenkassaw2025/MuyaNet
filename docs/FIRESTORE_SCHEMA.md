@@ -95,6 +95,8 @@ documents or reviewer-only notes.
 | Field | Firestore type | Required | Meaning |
 | --- | --- | --- | --- |
 | `uid` | string | Yes | Owner's Firebase Authentication UID. |
+| `displayName` | string | Yes | Technician's public professional name; copied from the account name on profile save. |
+| `photoUrl` | string or null | Yes | Public profile-photo URL when one is set; otherwise `null`. |
 | `biography` | string | No | Public professional introduction. |
 | `serviceCategoryIds` | array of strings | Yes | IDs of documents in `serviceCategories`. |
 | `skills` | array of strings | Yes | Technician-maintained professional skills; each entry is a non-empty skill name. |
@@ -103,8 +105,8 @@ documents or reviewer-only notes.
 | `serviceArea` | map | Yes | `{city: string, kebele: string}`; use only the location precision needed for discovery. |
 | `phoneNumber` | string | Yes | Technician's public contact number, kept in sync with `users.phoneNumber`. |
 | `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
-| `availabilityStatus` | string enum | Yes | `AVAILABLE`, `UNAVAILABLE`, or `NOT_SPECIFIED`. |
-| `workingHours` | array of maps | No | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}` using 24-hour local time. |
+| `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
+| `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
 | `portfolioImagePaths` | array of strings | No | Cloud Storage object paths for portfolio images. |
 | `identityVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
 | `professionalVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
@@ -278,10 +280,8 @@ schema as approved:
 ## Current implementation alignment
 
 The Kotlin models currently define `User`, `CustomerProfile`, and
-`TechnicianProfile`, and `UserFirestoreMapper` maps those models. The proposed
-schema adds fields and collections needed by the project proposal, including
-categories, availability, portfolio paths, verification requests, reviews,
-favorites, and complaints. Before implementing those collections, align the
-Kotlin models and mapper with the field names and types above. In particular,
-the current `TechnicianProfile.serviceArea` is a nullable string, while this
-draft proposes a map containing `city` and optional `kebele`.
+`TechnicianProfile`, and `UserFirestoreMapper` maps those models. The technician
+profile mapper stores `serviceArea` as a map containing `city` and `kebele`,
+and stores working schedules as weekday/time maps. The profile screen and
+Firestore rules validate availability status and working-hour entries. Other
+proposed collections and fields in this document may not yet be implemented.

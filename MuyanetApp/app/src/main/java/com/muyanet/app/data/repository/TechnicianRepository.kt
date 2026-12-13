@@ -7,11 +7,13 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
+import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.model.WorkingDaySchedule
 import com.muyanet.app.data.remote.FirebaseService
 import com.muyanet.app.data.remote.UserFirestoreMapper
 import kotlinx.coroutines.CancellationException
@@ -29,7 +31,7 @@ class TechnicianRepository(
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
 
     suspend fun loadServiceCategories(user: User): List<ServiceCategory> {
-        requireTechnicianSession(user)
+        requireAuthenticatedSession(user)
         return try {
             firestore.collection(SERVICE_CATEGORIES_COLLECTION)
                 .whereEqualTo("status", ACTIVE_STATUS)
@@ -42,6 +44,30 @@ class TechnicianRepository(
                     }
                 }
                 .sortedBy { it.name.lowercase() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadPublicTechnicianProfiles(user: User): List<TechnicianProfile> {
+        requireAuthenticatedSession(user)
+        return try {
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { document ->
+                    document.data?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                }
+                .filter(TechnicianProfile::isComplete)
+                .sortedWith(
+                    compareBy<TechnicianProfile>(
+                        { it.availabilityStatus.discoveryOrder },
+                        { it.displayName.orEmpty().lowercase() }
+                    )
+                )
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -82,6 +108,8 @@ class TechnicianRepository(
         kebele: String,
         phoneNumber: String,
         telegramUsername: String,
+        availabilityStatus: AvailabilityStatus,
+        workingHours: List<WorkingDaySchedule>,
         newPhotoUri: Uri?
     ): TechnicianProfile {
         requireTechnicianSession(user)
@@ -95,6 +123,7 @@ class TechnicianRepository(
         val serviceKebele = kebele.trim()
         val phoneInput = phoneNumber.trim()
         val telegram = telegramUsername.trim().removePrefix("@")
+        val schedule = workingHours.sortedBy { it.dayOfWeek.ordinal }
         val phoneDigits = phoneInput.filter(Char::isDigit)
         if (!phoneInput.matches(PHONE_REGEX) || phoneDigits.length !in 7..20) {
             throw TechnicianOperationException("Enter a valid phone number.")
@@ -103,6 +132,15 @@ class TechnicianRepository(
         if (telegram.isNotEmpty() && !telegram.matches(TELEGRAM_USERNAME_REGEX)) {
             throw TechnicianOperationException(
                 "Enter a valid Telegram username (5-32 letters, numbers, or underscores)."
+            )
+        }
+        if (schedule.map { it.dayOfWeek }.distinct().size != schedule.size ||
+            schedule.size > MAX_WORKING_DAYS ||
+            schedule.any { !it.isValid } ||
+            (availabilityStatus != AvailabilityStatus.OFF_DUTY && schedule.isEmpty())
+        ) {
+            throw TechnicianOperationException(
+                "Choose valid working hours for each selected day. Available or Busy technicians need at least one working day."
             )
         }
         if (name.isEmpty() || description.isEmpty() || categories.isEmpty() ||
@@ -126,13 +164,17 @@ class TechnicianRepository(
             val photoUrl = newPhotoUri?.let { uploadProfilePhoto(user.uid, it) } ?: user.photoUrl
             val profile = TechnicianProfile(
                 uid = user.uid,
+                displayName = name,
+                photoUrl = photoUrl,
                 biography = description,
                 serviceCategoryIds = categories,
                 skills = normalizedSkills,
                 yearsExperience = yearsExperience,
                 serviceArea = ServiceArea(city = serviceCity, kebele = serviceKebele),
                 phoneNumber = phone,
-                telegramUsername = telegram.ifEmpty { null }
+                telegramUsername = telegram.ifEmpty { null },
+                availabilityStatus = availabilityStatus,
+                workingHours = schedule
             )
             val updatedAt = com.google.firebase.Timestamp.now()
             val batch = firestore.batch()
@@ -169,8 +211,15 @@ class TechnicianRepository(
     }
 
     private fun requireTechnicianSession(user: User) {
-        if (user.role != UserRole.TECHNICIAN || auth.currentUser?.uid != user.uid) {
+        requireAuthenticatedSession(user)
+        if (user.role != UserRole.TECHNICIAN) {
             throw TechnicianOperationException("Sign in with the technician account to edit this profile.")
+        }
+    }
+
+    private fun requireAuthenticatedSession(user: User) {
+        if (auth.currentUser?.uid != user.uid) {
+            throw TechnicianOperationException("Sign in with this account to continue.")
         }
     }
 
@@ -203,7 +252,15 @@ class TechnicianRepository(
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20
         const val MAX_SKILL_LENGTH = 60
+        const val MAX_WORKING_DAYS = 7
         val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
         val TELEGRAM_USERNAME_REGEX = Regex("""[A-Za-z0-9_]{5,32}""")
     }
 }
+
+private val AvailabilityStatus.discoveryOrder: Int
+    get() = when (this) {
+        AvailabilityStatus.AVAILABLE -> 0
+        AvailabilityStatus.BUSY -> 1
+        AvailabilityStatus.OFF_DUTY -> 2
+    }
