@@ -61,11 +61,11 @@ service cloud.firestore {
         let data = request.resource.data;
         return data.keys().hasOnly([
             'uid', 'biography', 'serviceCategoryIds', 'skills',
-            'yearsExperience', 'serviceArea'
+            'yearsExperience', 'serviceArea', 'phoneNumber', 'telegramUsername'
           ])
           && data.keys().hasAll([
               'uid', 'biography', 'serviceCategoryIds', 'skills',
-              'yearsExperience', 'serviceArea'
+              'yearsExperience', 'serviceArea', 'phoneNumber'
           ])
           && data.uid == uid
           && data.biography is string
@@ -76,8 +76,19 @@ service cloud.firestore {
           && data.skills is list
           && data.skills.size() > 0
           && data.skills.size() <= 20
-          && data.serviceArea is string
-          && data.serviceArea.size() > 0
+          && data.serviceArea is map
+          && data.serviceArea.keys().hasOnly(['city', 'kebele'])
+          && data.serviceArea.keys().hasAll(['city', 'kebele'])
+          && data.serviceArea.city is string
+          && data.serviceArea.city.size() > 0
+          && data.serviceArea.kebele is string
+          && data.serviceArea.kebele.size() > 0
+          && data.phoneNumber is string
+          && data.phoneNumber.matches('^[+]?[0-9]{7,20}$')
+          && (!('telegramUsername' in data.keys())
+            || data.telegramUsername == null
+            || (data.telegramUsername is string
+              && data.telegramUsername.matches('^[A-Za-z0-9_]{5,32}$')))
           && data.yearsExperience is int
           && data.yearsExperience >= 0;
       }

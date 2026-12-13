@@ -3,6 +3,7 @@ package com.muyanet.app.data.remote
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.CustomerProfile
+import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
@@ -62,14 +63,27 @@ object UserFirestoreMapper {
         "serviceCategoryIds" to profile.serviceCategoryIds,
         "skills" to profile.skills,
         "yearsExperience" to profile.yearsExperience,
-        "serviceArea" to profile.serviceArea
+        "serviceArea" to profile.serviceArea?.let {
+            mapOf("city" to it.city, "kebele" to it.kebele)
+        },
+        "phoneNumber" to profile.phoneNumber,
+        "telegramUsername" to profile.telegramUsername
     )
 
     fun technicianProfileFromFirestore(data: Map<String, Any?>): TechnicianProfile? {
         val uid = (data["uid"] as? String)?.takeIf { it.isNotBlank() } ?: return null
         val serviceCategoryIds = data["serviceCategoryIds"].stringListValue() ?: return null
         val skills = data["skills"].stringListValue() ?: return null
-        val serviceArea = data["serviceArea"] as? String
+        val serviceArea = when (val value = data["serviceArea"]) {
+            null -> null
+            is String -> ServiceArea(city = value)
+            is Map<*, *> -> {
+                val city = value["city"] as? String ?: return null
+                val kebele = value["kebele"] as? String ?: return null
+                ServiceArea(city = city, kebele = kebele)
+            }
+            else -> return null
+        }
         val yearsExperience = when (val value = data["yearsExperience"]) {
             null -> null
             is Number -> value.toInt().takeIf { it >= 0 } ?: return null
@@ -82,7 +96,9 @@ object UserFirestoreMapper {
             serviceCategoryIds = serviceCategoryIds,
             skills = skills,
             yearsExperience = yearsExperience,
-            serviceArea = serviceArea
+            serviceArea = serviceArea,
+            phoneNumber = data["phoneNumber"] as? String,
+            telegramUsername = data["telegramUsername"] as? String
         )
     }
 

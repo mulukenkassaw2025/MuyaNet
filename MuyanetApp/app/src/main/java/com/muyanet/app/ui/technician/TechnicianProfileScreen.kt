@@ -65,6 +65,8 @@ import java.net.URL
 
 private const val MAX_PROFILE_ITEMS = 20
 private const val MAX_SKILL_LENGTH = 60
+private val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
+private val TELEGRAM_USERNAME_REGEX = Regex("""[A-Za-z0-9_]{5,32}""")
 
 @Composable
 fun TechnicianProfileScreen(
@@ -83,7 +85,10 @@ fun TechnicianProfileScreen(
     var skills by rememberSaveable(user.uid) { mutableStateOf(emptyList<String>()) }
     var skillInput by rememberSaveable(user.uid) { mutableStateOf("") }
     var yearsExperience by rememberSaveable(user.uid) { mutableStateOf("") }
-    var serviceArea by rememberSaveable(user.uid) { mutableStateOf("") }
+    var city by rememberSaveable(user.uid) { mutableStateOf(user.city.orEmpty()) }
+    var kebele by rememberSaveable(user.uid) { mutableStateOf("") }
+    var phoneNumber by rememberSaveable(user.uid) { mutableStateOf(user.phoneNumber.orEmpty()) }
+    var telegramUsername by rememberSaveable(user.uid) { mutableStateOf("") }
     var selectedPhotoUri by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
     var profile by remember(user.uid) { mutableStateOf<TechnicianProfile?>(null) }
     var isLoading by remember(user.uid) { mutableStateOf(true) }
@@ -124,7 +129,11 @@ fun TechnicianProfileScreen(
                 selectedCategoryIds = it.serviceCategoryIds
                 skills = it.skills
                 yearsExperience = it.yearsExperience?.toString().orEmpty()
-                serviceArea = it.serviceArea.orEmpty()
+                city = it.serviceArea?.city?.takeIf(String::isNotBlank) ?: user.city.orEmpty()
+                kebele = it.serviceArea?.kebele.orEmpty()
+                phoneNumber = it.phoneNumber?.takeIf(String::isNotBlank)
+                    ?: user.phoneNumber.orEmpty()
+                telegramUsername = it.telegramUsername.orEmpty()
             }
         } catch (error: CancellationException) {
             throw error
@@ -389,10 +398,41 @@ fun TechnicianProfileScreen(
             enabled = !isSaving
         )
         CustomTextField(
-            value = serviceArea,
-            onValueChange = { serviceArea = it },
-            label = "Service area",
-            placeholder = "City, neighborhood, or region",
+            value = city,
+            onValueChange = { city = it },
+            label = "City",
+            placeholder = "Enter your city",
+            enabled = !isSaving
+        )
+        user.city?.takeIf(String::isNotBlank)?.let { accountCity ->
+            FilterChip(
+                selected = city.equals(accountCity, ignoreCase = true),
+                onClick = { city = accountCity },
+                label = { Text("Use account city: $accountCity") },
+                enabled = !isSaving
+            )
+        }
+        CustomTextField(
+            value = kebele,
+            onValueChange = { kebele = it },
+            label = "Kebele",
+            placeholder = "Enter your Kebele",
+            enabled = !isSaving
+        )
+        CustomTextField(
+            value = phoneNumber,
+            onValueChange = { phoneNumber = it },
+            label = "Phone number",
+            placeholder = "+251 9XX XXX XXX",
+            supportingText = "This number will appear on your public technician profile.",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            enabled = !isSaving
+        )
+        CustomTextField(
+            value = telegramUsername,
+            onValueChange = { telegramUsername = it },
+            label = "Telegram username (optional)",
+            placeholder = "@yourusername",
             enabled = !isSaving
         )
         CustomTextField(
@@ -436,7 +476,13 @@ fun TechnicianProfileScreen(
                         "Select no more than $MAX_PROFILE_ITEMS services."
                     skills.isEmpty() -> "Add at least one professional skill."
                     skillInput.isNotBlank() -> "Add or clear the skill you have typed."
-                    serviceArea.isBlank() -> "Enter your service area."
+                    city.isBlank() -> "Enter your city."
+                    kebele.isBlank() -> "Enter your Kebele."
+                    !isValidPhoneNumber(phoneNumber) ->
+                        "Enter a valid phone number."
+                    telegramUsername.trim().removePrefix("@").let {
+                        it.isNotEmpty() && !it.matches(TELEGRAM_USERNAME_REGEX)
+                    } -> "Enter a valid Telegram username or leave it blank."
                     yearsExperience.isBlank() || experience == null ->
                         "Enter your years of experience as a whole number."
                     biography.isBlank() -> "Add a professional description."
@@ -456,13 +502,19 @@ fun TechnicianProfileScreen(
                                 serviceCategoryIds = selectedCategoryIds,
                                 skills = skills,
                                 yearsExperience = yearsExperience.toInt(),
-                                serviceArea = serviceArea,
+                                city = city,
+                                kebele = kebele,
+                                phoneNumber = phoneNumber,
+                                telegramUsername = telegramUsername,
                                 newPhotoUri = currentPhotoUri
                             )
                             profile = savedProfile
                             selectedCategoryIds = savedProfile.serviceCategoryIds
                             skills = savedProfile.skills
-                            serviceArea = savedProfile.serviceArea.orEmpty()
+                            city = savedProfile.serviceArea?.city.orEmpty()
+                            kebele = savedProfile.serviceArea?.kebele.orEmpty()
+                            phoneNumber = savedProfile.phoneNumber.orEmpty()
+                            telegramUsername = savedProfile.telegramUsername.orEmpty()
                             selectedPhotoUri = null
                             feedback = "Your professional profile was saved." to FeedbackType.SUCCESS
                         } catch (error: CancellationException) {
@@ -497,6 +549,9 @@ fun TechnicianProfileScreen(
         )
     }
 }
+
+private fun isValidPhoneNumber(value: String): Boolean =
+    value.matches(PHONE_REGEX) && value.count(Char::isDigit) in 7..20
 
 @Composable
 private fun ProfilePhoto(
