@@ -13,6 +13,7 @@ import com.google.firebase.storage.UploadTask
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.ServiceArea
+import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
@@ -120,6 +121,37 @@ class TechnicianRepository(
         }
     }
 
+    suspend fun loadCustomerFeedback(user: User): TechnicianFeedback {
+        requireTechnicianSession(user)
+        return try {
+            val reviews = firestore.collection(REVIEWS_COLLECTION)
+                .whereEqualTo("technicianUid", user.uid)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val review = document.data?.let {
+                        UserFirestoreMapper.customerReviewFromFirestore(document.id, it)
+                    } ?: throw TechnicianOperationException(
+                        "A saved customer review is invalid. Contact support."
+                    )
+                    if (review.reviewId != document.id || review.technicianUid != user.uid) {
+                        throw TechnicianOperationException(
+                            "A customer review does not match your account."
+                        )
+                    }
+                    review
+                }
+            TechnicianFeedback.fromReviews(reviews)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
     suspend fun loadPortfolioImages(
         user: User,
         technicianUid: String = user.uid
@@ -139,7 +171,7 @@ class TechnicianRepository(
                     document.data?.let(UserFirestoreMapper::portfolioImageFromFirestore)
                         ?.takeIf { image ->
                             image.imageId == document.id &&
-                                image.storagePath == portfolioStoragePath(technicianUid, document.id)
+                                    image.storagePath == portfolioStoragePath(technicianUid, document.id)
                         }
                 }
                 .sortedByDescending { it.createdAtMillis }
@@ -323,9 +355,9 @@ class TechnicianRepository(
         if (documents.isEmpty() || documents.size > MAX_VERIFICATION_DOCUMENTS ||
             documents.any {
                 it.fileName.isBlank() || it.fileName.length > MAX_FILE_NAME_LENGTH ||
-                    it.fileName.any(Char::isISOControl) ||
-                    it.contentType !in SUPPORTED_VERIFICATION_DOCUMENT_TYPES ||
-                    it.sizeBytes !in 1L..MAX_VERIFICATION_DOCUMENT_SIZE_BYTES.toLong()
+                        it.fileName.any(Char::isISOControl) ||
+                        it.contentType !in SUPPORTED_VERIFICATION_DOCUMENT_TYPES ||
+                        it.sizeBytes !in 1L..MAX_VERIFICATION_DOCUMENT_SIZE_BYTES.toLong()
             }
         ) {
             throw TechnicianOperationException(
@@ -401,6 +433,62 @@ class TechnicianRepository(
             throw error
         } catch (error: Exception) {
             cleanupVerificationUploadsAfterFailure(uploadedReferences, error)
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun saveAvailability(
+        user: User,
+        availabilityStatus: AvailabilityStatus,
+        workingHours: List<WorkingDaySchedule>
+    ): TechnicianProfile {
+        requireTechnicianSession(user)
+        val schedule = workingHours.sortedBy { it.dayOfWeek.ordinal }
+        if (schedule.map { it.dayOfWeek }.distinct().size != schedule.size ||
+            schedule.size > MAX_WORKING_DAYS ||
+            schedule.any { !it.isValid } ||
+            (availabilityStatus != AvailabilityStatus.OFF_DUTY && schedule.isEmpty())
+        ) {
+            throw TechnicianOperationException(
+                "Choose valid working hours for each selected day. Available or Busy technicians need at least one working day."
+            )
+        }
+
+        try {
+            val currentProfile = loadProfile(user)
+                ?: throw TechnicianOperationException(
+                    "Complete your professional profile before setting availability."
+                )
+            if (!currentProfile.isComplete) {
+                throw TechnicianOperationException(
+                    "Complete your professional profile before setting availability."
+                )
+            }
+            val updatedProfile = currentProfile.copy(
+                availabilityStatus = availabilityStatus,
+                workingHours = schedule
+            )
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(user.uid)
+                .update(
+                    mapOf(
+                        "availabilityStatus" to availabilityStatus.name,
+                        "workingHours" to schedule.map { entry ->
+                            mapOf(
+                                "dayOfWeek" to entry.dayOfWeek.name,
+                                "startLocalTime" to entry.startLocalTime,
+                                "endLocalTime" to entry.endLocalTime
+                            )
+                        }
+                    )
+                )
+                .await()
+            return updatedProfile
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
     }
@@ -607,6 +695,7 @@ class TechnicianRepository(
         const val USERS_COLLECTION = "users"
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
         const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
+        const val REVIEWS_COLLECTION = "reviews"
         const val PROFILE_PHOTOS_PATH = "profilePhotos"
         const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
         const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
