@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "535804943910",
+    "project_id": "muyanet-bea7c",
+    "storage_bucket": "muyanet-bea7c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:535804943910:android:95583bd22963d48cf8d0e7",
+        "android_client_info": {
+          "package_name": "com.muyanet.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAOpQtd_cl6LhwoS9bza5bbVBI_celYdrc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
