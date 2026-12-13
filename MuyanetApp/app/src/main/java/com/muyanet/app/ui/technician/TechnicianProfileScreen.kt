@@ -46,8 +46,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.WorkingDay
+import com.muyanet.app.data.model.WorkingDaySchedule
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.components.CustomButton
@@ -89,6 +92,12 @@ fun TechnicianProfileScreen(
     var kebele by rememberSaveable(user.uid) { mutableStateOf("") }
     var phoneNumber by rememberSaveable(user.uid) { mutableStateOf(user.phoneNumber.orEmpty()) }
     var telegramUsername by rememberSaveable(user.uid) { mutableStateOf("") }
+    var availabilityStatusName by rememberSaveable(user.uid) {
+        mutableStateOf(AvailabilityStatus.OFF_DUTY.name)
+    }
+    var selectedWorkingDays by rememberSaveable(user.uid) { mutableStateOf(emptyList<String>()) }
+    var workingStartTimes by rememberSaveable(user.uid) { mutableStateOf(emptyMap<String, String>()) }
+    var workingEndTimes by rememberSaveable(user.uid) { mutableStateOf(emptyMap<String, String>()) }
     var selectedPhotoUri by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
     var profile by remember(user.uid) { mutableStateOf<TechnicianProfile?>(null) }
     var isLoading by remember(user.uid) { mutableStateOf(true) }
@@ -125,6 +134,7 @@ fun TechnicianProfileScreen(
         try {
             profile = repository.loadProfile(user)
             profile?.let {
+                fullName = it.displayName?.takeIf(String::isNotBlank) ?: user.displayName
                 biography = it.biography.orEmpty()
                 selectedCategoryIds = it.serviceCategoryIds
                 skills = it.skills
@@ -134,6 +144,16 @@ fun TechnicianProfileScreen(
                 phoneNumber = it.phoneNumber?.takeIf(String::isNotBlank)
                     ?: user.phoneNumber.orEmpty()
                 telegramUsername = it.telegramUsername.orEmpty()
+                availabilityStatusName = it.availabilityStatus.name
+                selectedWorkingDays = it.workingHours.map { schedule ->
+                    schedule.dayOfWeek.name
+                }
+                workingStartTimes = it.workingHours.associate { schedule ->
+                    schedule.dayOfWeek.name to schedule.startLocalTime
+                }
+                workingEndTimes = it.workingHours.associate { schedule ->
+                    schedule.dayOfWeek.name to schedule.endLocalTime
+                }
             }
         } catch (error: CancellationException) {
             throw error
@@ -158,6 +178,30 @@ fun TechnicianProfileScreen(
     ) { uri ->
         selectedPhotoUri = uri?.toString()
         feedback = null
+    }
+
+    val availabilityStatus = AvailabilityStatus.values()
+        .first { it.name == availabilityStatusName }
+    val scheduleForSave = selectedWorkingDays.mapNotNull { dayName ->
+        val day = WorkingDay.values().firstOrNull { it.name == dayName }
+            ?: return@mapNotNull null
+        WorkingDaySchedule(
+            dayOfWeek = day,
+            startLocalTime = workingStartTimes[dayName].orEmpty(),
+            endLocalTime = workingEndTimes[dayName].orEmpty()
+        )
+    }.sortedBy { it.dayOfWeek.ordinal }
+    val toggleWorkingDay: (WorkingDay) -> Unit = { day ->
+        val dayName = day.name
+        if (dayName in selectedWorkingDays) {
+            selectedWorkingDays = selectedWorkingDays - dayName
+            workingStartTimes = workingStartTimes - dayName
+            workingEndTimes = workingEndTimes - dayName
+        } else {
+            selectedWorkingDays = selectedWorkingDays + dayName
+            workingStartTimes = workingStartTimes + (dayName to "09:00")
+            workingEndTimes = workingEndTimes + (dayName to "17:00")
+        }
     }
 
     val addSkill: () -> Unit = {
@@ -217,7 +261,7 @@ fun TechnicianProfileScreen(
     }
 
     val currentPhotoUri = selectedPhotoUri?.let(Uri::parse)
-    val photoUrl = if (selectedPhotoUri == null) user.photoUrl else null
+    val photoUrl = if (selectedPhotoUri == null) profile?.photoUrl ?: user.photoUrl else null
 
     Column(
         modifier = Modifier
@@ -444,8 +488,64 @@ fun TechnicianProfileScreen(
             enabled = !isSaving
         )
 
+        Text("Availability", style = MaterialTheme.typography.titleMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AvailabilityStatus.values().forEach { status ->
+                FilterChip(
+                    selected = availabilityStatus == status,
+                    onClick = { availabilityStatusName = status.name },
+                    label = { Text(status.displayName) },
+                    enabled = !isSaving
+                )
+            }
+        }
+        Text("Working days and hours", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Choose each working day and enter 24-hour times (HH:mm).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            WorkingDay.values().forEach { day ->
+                val dayName = day.name
+                val isSelected = dayName in selectedWorkingDays
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { toggleWorkingDay(day) },
+                    label = { Text(dayName.lowercase().replaceFirstChar { it.uppercase() }) },
+                    enabled = !isSaving
+                )
+                if (isSelected) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CustomTextField(
+                            value = workingStartTimes[dayName].orEmpty(),
+                            onValueChange = {
+                                workingStartTimes = workingStartTimes + (dayName to it)
+                            },
+                            label = "Start",
+                            placeholder = "09:00",
+                            modifier = Modifier.weight(1f),
+                            enabled = !isSaving
+                        )
+                        CustomTextField(
+                            value = workingEndTimes[dayName].orEmpty(),
+                            onValueChange = {
+                                workingEndTimes = workingEndTimes + (dayName to it)
+                            },
+                            label = "End",
+                            placeholder = "17:00",
+                            modifier = Modifier.weight(1f),
+                            enabled = !isSaving
+                        )
+                    }
+                }
+            }
+        }
+
         Text("Public profile preview", style = MaterialTheme.typography.titleMedium)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(fullName.trim().ifEmpty { "Name not set" })
+            Text(biography.trim().ifEmpty { "Professional description not set" })
             Text(
                 listOf(city.trim(), kebele.trim()).filter(String::isNotEmpty).joinToString(", ")
                     .ifEmpty { "City and Kebele not set" }
@@ -457,6 +557,17 @@ fun TechnicianProfileScreen(
                         ?.let { "@$it" } ?: "Not set"
                 }"
             )
+            Text("Availability: ${availabilityStatus.displayName}")
+            if (scheduleForSave.isEmpty()) {
+                Text("Working hours: Not set")
+            } else {
+                scheduleForSave.forEach { schedule ->
+                    Text(
+                        "${schedule.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}: " +
+                                "${schedule.startLocalTime}-${schedule.endLocalTime}"
+                    )
+                }
+            }
         }
 
         feedback?.let { (message, type) ->
@@ -483,6 +594,12 @@ fun TechnicianProfileScreen(
                     telegramUsername.trim().removePrefix("@").let {
                         it.isNotEmpty() && !it.matches(TELEGRAM_USERNAME_REGEX)
                     } -> "Enter a valid Telegram username or leave it blank."
+                    availabilityStatus != AvailabilityStatus.OFF_DUTY &&
+                            scheduleForSave.isEmpty() ->
+                        "Select at least one working day for an Available or Busy status."
+                    scheduleForSave.size != selectedWorkingDays.size ||
+                            scheduleForSave.any { !it.isValid } ->
+                        "Enter valid working hours in HH:mm format for each selected day."
                     yearsExperience.isBlank() || experience == null ->
                         "Enter your years of experience as a whole number."
                     biography.isBlank() -> "Add a professional description."
@@ -506,6 +623,8 @@ fun TechnicianProfileScreen(
                                 kebele = kebele,
                                 phoneNumber = phoneNumber,
                                 telegramUsername = telegramUsername,
+                                availabilityStatus = availabilityStatus,
+                                workingHours = scheduleForSave,
                                 newPhotoUri = currentPhotoUri
                             )
                             profile = savedProfile
@@ -515,6 +634,16 @@ fun TechnicianProfileScreen(
                             kebele = savedProfile.serviceArea?.kebele.orEmpty()
                             phoneNumber = savedProfile.phoneNumber.orEmpty()
                             telegramUsername = savedProfile.telegramUsername.orEmpty()
+                            availabilityStatusName = savedProfile.availabilityStatus.name
+                            selectedWorkingDays = savedProfile.workingHours.map {
+                                it.dayOfWeek.name
+                            }
+                            workingStartTimes = savedProfile.workingHours.associate {
+                                it.dayOfWeek.name to it.startLocalTime
+                            }
+                            workingEndTimes = savedProfile.workingHours.associate {
+                                it.dayOfWeek.name to it.endLocalTime
+                            }
                             selectedPhotoUri = null
                             feedback = "Your professional profile was saved." to FeedbackType.SUCCESS
                         } catch (error: CancellationException) {

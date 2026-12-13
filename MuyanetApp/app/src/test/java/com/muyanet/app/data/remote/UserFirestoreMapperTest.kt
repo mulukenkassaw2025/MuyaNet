@@ -2,12 +2,15 @@ package com.muyanet.app.data.remote
 
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
+import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.model.WorkingDay
+import com.muyanet.app.data.model.WorkingDaySchedule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -39,13 +42,20 @@ class UserFirestoreMapperTest {
         val customer = CustomerProfile(uid = "customer-123", defaultAddress = "1 Main St")
         val technician = TechnicianProfile(
             uid = "technician-123",
+            displayName = "Technician One",
+            photoUrl = "https://example.test/technician.jpg",
             biography = "Experienced technician",
             serviceCategoryIds = listOf("plumbing", "electrical"),
             skills = listOf("Pipe repair", "Wiring"),
             yearsExperience = 8,
             serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
             phoneNumber = "+251 911 123 456",
-            telegramUsername = "technician_name"
+            telegramUsername = "technician_name",
+            availabilityStatus = AvailabilityStatus.BUSY,
+            workingHours = listOf(
+                WorkingDaySchedule(WorkingDay.MONDAY, "09:00", "17:00"),
+                WorkingDaySchedule(WorkingDay.THURSDAY, "10:00", "16:00")
+            )
         )
 
         assertEquals(
@@ -89,12 +99,35 @@ class UserFirestoreMapperTest {
 
         assertEquals(ServiceArea(city = "Addis Ababa"), profile?.serviceArea)
         assertTrue(profile?.isComplete == false)
+        assertEquals(AvailabilityStatus.OFF_DUTY, profile?.availabilityStatus)
+        assertTrue(profile?.workingHours?.isEmpty() == true)
+    }
+
+    @Test
+    fun technicianProfileMapperRejectsInvalidWorkingHours() {
+        val profile = UserFirestoreMapper.technicianProfileFromFirestore(
+            mapOf(
+                "uid" to "technician-123",
+                "serviceCategoryIds" to listOf("plumbing"),
+                "skills" to listOf("Pipe repair"),
+                "workingHours" to listOf(
+                    mapOf(
+                        "dayOfWeek" to "MONDAY",
+                        "startLocalTime" to "9:00",
+                        "endLocalTime" to "17:00"
+                    )
+                )
+            )
+        )
+
+        assertNull(profile)
     }
 
     @Test
     fun technicianProfileIsCompleteOnlyWhenAllProfessionalDetailsArePresent() {
         val complete = TechnicianProfile(
             uid = "technician-123",
+            displayName = "Technician One",
             biography = "Experienced technician",
             serviceCategoryIds = listOf("plumbing"),
             skills = listOf("Pipe repair"),
@@ -103,6 +136,7 @@ class UserFirestoreMapperTest {
             phoneNumber = "+251 911 123 456"
         )
         assertTrue(complete.isComplete)
+        assertTrue(!complete.copy(displayName = null).isComplete)
         assertTrue(
             !complete.copy(serviceCategoryIds = emptyList()).isComplete
         )
@@ -114,7 +148,20 @@ class UserFirestoreMapperTest {
         assertTrue(!complete.copy(phoneNumber = "not a phone").isComplete)
         assertTrue(!complete.copy(telegramUsername = "@bad").isComplete)
         assertTrue(
+            !complete.copy(
+                availabilityStatus = AvailabilityStatus.AVAILABLE,
+                workingHours = emptyList()
+            ).isComplete
+        )
+        assertTrue(
             !complete.copy(serviceArea = ServiceArea(city = "Addis Ababa")).isComplete
+        )
+        assertTrue(
+            !complete.copy(
+                workingHours = listOf(
+                    WorkingDaySchedule(WorkingDay.MONDAY, "09:00", "09:00")
+                )
+            ).isComplete
         )
     }
 

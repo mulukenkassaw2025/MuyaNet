@@ -2,12 +2,15 @@ package com.muyanet.app.data.remote
 
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
+import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.model.WorkingDay
+import com.muyanet.app.data.model.WorkingDaySchedule
 import java.util.Date
 
 object UserFirestoreMapper {
@@ -59,6 +62,8 @@ object UserFirestoreMapper {
 
     fun toFirestoreMap(profile: TechnicianProfile): Map<String, Any?> = mapOf(
         "uid" to profile.uid,
+        "displayName" to profile.displayName,
+        "photoUrl" to profile.photoUrl,
         "biography" to profile.biography,
         "serviceCategoryIds" to profile.serviceCategoryIds,
         "skills" to profile.skills,
@@ -67,7 +72,15 @@ object UserFirestoreMapper {
             mapOf("city" to it.city, "kebele" to it.kebele)
         },
         "phoneNumber" to profile.phoneNumber,
-        "telegramUsername" to profile.telegramUsername
+        "telegramUsername" to profile.telegramUsername,
+        "availabilityStatus" to profile.availabilityStatus.name,
+        "workingHours" to profile.workingHours.map { schedule ->
+            mapOf(
+                "dayOfWeek" to schedule.dayOfWeek.name,
+                "startLocalTime" to schedule.startLocalTime,
+                "endLocalTime" to schedule.endLocalTime
+            )
+        }
     )
 
     fun technicianProfileFromFirestore(data: Map<String, Any?>): TechnicianProfile? {
@@ -84,6 +97,12 @@ object UserFirestoreMapper {
             }
             else -> return null
         }
+        val availabilityStatus = when (val value = data["availabilityStatus"]) {
+            null -> AvailabilityStatus.OFF_DUTY
+            is String -> value.enumValue<AvailabilityStatus>() ?: return null
+            else -> return null
+        }
+        val workingHours = data["workingHours"].workingHoursValue() ?: return null
         val yearsExperience = when (val value = data["yearsExperience"]) {
             null -> null
             is Number -> value.toInt().takeIf { it >= 0 } ?: return null
@@ -92,13 +111,17 @@ object UserFirestoreMapper {
 
         return TechnicianProfile(
             uid = uid,
+            displayName = data["displayName"] as? String,
+            photoUrl = data["photoUrl"] as? String,
             biography = data["biography"] as? String,
             serviceCategoryIds = serviceCategoryIds,
             skills = skills,
             yearsExperience = yearsExperience,
             serviceArea = serviceArea,
             phoneNumber = data["phoneNumber"] as? String,
-            telegramUsername = data["telegramUsername"] as? String
+            telegramUsername = data["telegramUsername"] as? String,
+            availabilityStatus = availabilityStatus,
+            workingHours = workingHours
         )
     }
 
@@ -125,6 +148,22 @@ object UserFirestoreMapper {
         if (this == null) return emptyList()
         val values = this as? List<*> ?: return null
         return values.map { it as? String ?: return null }
+    }
+
+    private fun Any?.workingHoursValue(): List<WorkingDaySchedule>? {
+        if (this == null) return emptyList()
+        val entries = this as? List<*> ?: return null
+        return entries.map { entry ->
+            val fields = entry as? Map<*, *> ?: return null
+            val dayName = fields["dayOfWeek"] as? String ?: return null
+            val day = WorkingDay.values().firstOrNull { it.name == dayName } ?: return null
+            val start = fields["startLocalTime"] as? String ?: return null
+            val end = fields["endLocalTime"] as? String ?: return null
+            WorkingDaySchedule(day, start, end)
+        }.takeIf { schedules ->
+            schedules.distinctBy { it.dayOfWeek }.size == schedules.size &&
+                    schedules.all(WorkingDaySchedule::isValid)
+        }
     }
 
     private fun Long.toTimestamp(): Timestamp = Timestamp(Date(this))
