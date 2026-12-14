@@ -20,8 +20,9 @@ service bookings, appointments, or payments.
   represent timestamps.
 - Store enum values as uppercase strings matching the Kotlin enum names.
 - Use `null` or omit optional fields; do not use empty strings to mean missing.
-- Keep identity documents in private Cloud Storage objects. Firestore stores
-  their object paths, never document bytes or public download URLs.
+- Keep verification document paths (`public_id`) and metadata in Firestore,
+  never document bytes. Note: unsigned Cloudinary verification uploads do not
+  provide private access control.
 
 ## Collections
 
@@ -29,7 +30,7 @@ service bookings, appointments, or payments.
 | --- | --- | --- |
 | `users` | Firebase Auth UID | Shared account and role data for customers, technicians, and admins. |
 | `customerProfiles` | Same UID as `users` | Optional customer-specific data. |
-| `technicianProfiles` | Same UID as `users` | Public professional directory profile and verification-status summaries. |
+| `technicianProfiles` | Same UID as `users` | Public professional directory profile. |
 | `serviceCategories` | Stable category ID | Categories used to classify and find technicians. |
 | `verificationRequests` | Firestore-generated ID | Technician identity/professional verification submissions and decisions. |
 | `reviews` | Firestore-generated ID | Customer-submitted ratings and feedback. |
@@ -61,6 +62,10 @@ field must match.
 | `createdAt` | Timestamp | Yes | Account creation time. |
 | `updatedAt` | Timestamp | Yes | Last account update time. |
 
+For technicians, the account phone number remains owner/admin-readable here and
+is also copied to `technicianProfiles/{uid}.phoneNumber` as the technician's
+public contact number.
+
 Public clients may create only their own `CUSTOMER` or `TECHNICIAN` account
 profiles under the corresponding role/status constraints in
 `MuyanetApp/firestore.rules`. Admin profiles and all role or account-status
@@ -91,24 +96,43 @@ documents or reviewer-only notes.
 | Field | Firestore type | Required | Meaning |
 | --- | --- | --- | --- |
 | `uid` | string | Yes | Owner's Firebase Authentication UID. |
+| `displayName` | string | Yes | Technician's public professional name; copied from the account name on profile save. |
+| `photoUrl` | string or null | Yes | Public profile-photo URL when one is set; otherwise `null`. |
 | `biography` | string | No | Public professional introduction. |
 | `serviceCategoryIds` | array of strings | Yes | IDs of documents in `serviceCategories`. |
+| `skills` | array of strings | Yes | Technician-maintained professional skills; each entry is a non-empty skill name. |
 | `yearsExperience` | integer | No | Non-negative years of experience. |
 | `qualifications` | array of strings | No | Publicly displayable qualifications; do not put ID-document data here. |
-| `serviceArea` | map | Yes | `{city: string, kebele: string?}`; use only the location precision needed for discovery. |
-| `telegramUsername` | string | No | Public Telegram contact name. Phone number remains in `users`. |
-| `availabilityStatus` | string enum | Yes | `AVAILABLE`, `UNAVAILABLE`, or `NOT_SPECIFIED`. |
-| `workingHours` | array of maps | No | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}` using 24-hour local time. |
-| `portfolioImagePaths` | array of strings | No | Cloud Storage object paths for portfolio images. |
-| `identityVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
-| `professionalVerificationStatus` | string enum | Yes | `NOT_SUBMITTED`, `PENDING`, `APPROVED`, or `REJECTED`. |
-| `averageRating` | number | Yes | Derived average of approved reviews; initialize to `0`. |
-| `reviewCount` | integer | Yes | Number of approved reviews; initialize to `0`. |
+| `serviceArea` | map | Yes | `{city: string, kebele: string}`; use only the location precision needed for discovery. |
+| `phoneNumber` | string | Yes | Technician's public contact number, kept in sync with `users.phoneNumber`. |
+| `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
+| `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
+| `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
 | `createdAt` | Timestamp | Yes | Profile creation time. |
 | `updatedAt` | Timestamp | Yes | Last profile update time. |
 
-`averageRating` and `reviewCount` are derived from approved `reviews` and must
-not be trusted from arbitrary client writes.
+The technician dashboard derives its average rating and review count from
+approved `reviews`. These aggregate values are not stored in the technician
+profile or accepted from client writes.
+
+### `technicianProfiles/{uid}/portfolioImages/{imageId}`
+
+One metadata document per portfolio image. Store the image asset at
+`technicianPortfolios/{uid}/{imageId}` in Cloudinary via an unsigned upload preset.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `imageId` | string | Yes | Same as the Firestore document ID. |
+| `storagePath` | string | Yes | Technician-owned Cloudinary `public_id` (`technicianPortfolios/{uid}/{imageId}`). |
+| `downloadUrl` | string | Yes | Cloudinary `secure_url` (`https://res.cloudinary.com/.../image/upload/...`) used by authenticated profile viewers. |
+| `contentType` | string enum | Yes | `image/jpeg`, `image/png`, or `image/webp`. |
+| `sizeBytes` | integer | Yes | File size, greater than zero and at most 5 MiB. |
+| `createdAt` | Timestamp | Yes | Upload time. |
+
+Only the owning technician may create or delete portfolio metadata in Firestore.
+Authenticated users may read portfolio metadata and images through technician
+profiles. The Cloudinary unsigned preset and Firestore rules enforce allowed
+Cloudinary URL format, content types, and size limits.
 
 ### `serviceCategories/{categoryId}`
 
@@ -131,21 +155,26 @@ Only the owning technician and authorized admins may access request details.
 
 | Field | Firestore type | Required | Meaning |
 | --- | --- | --- | --- |
+| `requestId` | string | Yes | Same as the Firestore document ID. |
 | `technicianUid` | string | Yes | UID of the technician being verified. |
 | `verificationType` | string enum | Yes | `IDENTITY` or `PROFESSIONAL`. |
-| `documentPaths` | array of strings | Yes | Private Cloud Storage object paths for submitted evidence. |
+| `documentPaths` | array of strings | Yes | Private Cloudinary `public_id` paths for submitted evidence. |
+| `documentMetadata` | array of maps | Yes | Per-document `fileName`, `contentType`, `sizeBytes`, and `storagePath`; paths must match `documentPaths`. |
 | `status` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
 | `submittedAt` | Timestamp | Yes | Submission time. |
 | `reviewedByUid` | string | No | Admin UID that made the decision. |
 | `reviewedAt` | Timestamp | No | Decision time. |
-| `reviewerNote` | string | No | Admin-only review note; never expose in public profile reads. |
 | `rejectionReason` | string | No | User-facing explanation when rejected. |
 
-Store evidence under a private Storage path such as
-`verificationDocuments/{technicianUid}/{requestId}/{fileName}`. The profile's
-verification status is a public summary only; it is not proof of skills or
-service quality. Set the corresponding status on the technician profile when
-an admin decides the request.
+Store evidence under a Cloudinary `public_id` such as
+`verificationDocuments/{technicianUid}/{requestId}/{fileId}`. Because MuyaNet
+uses unsigned Cloudinary uploads on the Firebase Spark plan, uploaded
+verification assets do not have private access control. Verification
+status is derived from the latest request for each verification
+type; no request means `NOT_SUBMITTED`. Technicians can create only `PENDING`
+requests and cannot update or delete submitted requests. An administrator
+controls status changes and rejection feedback. Resubmission creates a new
+request, preserving the previous decision and its evidence.
 
 ### `reviews/{reviewId}`
 
@@ -238,14 +267,16 @@ proposal.
   approved reviews. They may create their own favorites, reviews, and
   complaints, but may not approve or moderate them.
 - Technicians may edit their own permitted public profile fields and submit
-  verification requests. They may read their own verification status, not
-  another technician's private evidence.
+  verification requests. They may read their own verification status and
+  feedback; they cannot read another technician's private evidence or dashboard
+  data.
 - Only authorized admins may change roles/account status, manage categories,
   decide verification requests, moderate reviews, or resolve complaints.
 - Do not allow clients to directly write derived technician ratings or
   verification decision fields.
-- Apply matching Firebase Storage rules to portfolio and verification files.
-  Verification evidence must not be publicly readable.
+- Restrict unsigned Cloudinary upload presets by allowed formats and maximum
+  file sizes, and enforce Firestore ownership rules on metadata documents.
+  Unsigned verification uploads do not provide private access control.
 - Avoid collecting a customer's address or precise location unless a feature
   requires it. The initial product scope does not include booking a technician.
 
@@ -272,10 +303,10 @@ schema as approved:
 ## Current implementation alignment
 
 The Kotlin models currently define `User`, `CustomerProfile`, and
-`TechnicianProfile`, and `UserFirestoreMapper` maps those models. The proposed
-schema adds fields and collections needed by the project proposal, including
-categories, availability, portfolio paths, verification requests, reviews,
-favorites, and complaints. Before implementing those collections, align the
-Kotlin models and mapper with the field names and types above. In particular,
-the current `TechnicianProfile.serviceArea` is a nullable string, while this
-draft proposes a map containing `city` and optional `kebele`.
+`TechnicianProfile`, and `UserFirestoreMapper` maps those models. The technician
+profile mapper stores `serviceArea` as a map containing `city` and `kebele`,
+and stores working schedules as weekday/time maps. The profile screen and
+Firestore rules validate availability status and working-hour entries. The
+technician dashboard reads reviews for the signed-in technician and derives
+rating totals from approved reviews. Other proposed collections and fields in
+this document may not yet be implemented.

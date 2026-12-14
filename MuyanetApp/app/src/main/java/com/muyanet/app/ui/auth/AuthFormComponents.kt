@@ -1,39 +1,93 @@
 package com.muyanet.app.ui.auth
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.ui.theme.BrandPrimary
+import com.muyanet.app.ui.theme.BrandPrimaryDeep
+
+@Composable
+internal fun AuthBrandMark(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(BrandPrimary, BrandPrimaryDeep)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Handyman,
+            contentDescription = "MuyaNet",
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(32.dp)
+        )
+    }
+}
 
 @Composable
 internal fun AuthHeader(
     title: String,
-    subtitle: String
+    subtitle: String,
+    badgeText: String? = null,
+    showBrandMark: Boolean = false
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (showBrandMark) {
+            AuthBrandMark()
+        }
+        if (!badgeText.isNullOrBlank()) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
@@ -49,15 +103,26 @@ internal fun AuthModeNavigation(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         when (mode) {
             AuthMode.SIGN_IN -> {
                 AuthTextAction("Forgot password?", isLoading) {
                     onNavigate(AuthMode.PASSWORD_RESET, null)
                 }
-                AuthTextAction("Create customer account", isLoading) {
-                    onNavigate(AuthMode.REGISTER, UserRole.CUSTOMER)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "New to MuyaNet?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = { onNavigate(AuthMode.REGISTER, UserRole.CUSTOMER) },
+                        enabled = !isLoading
+                    ) {
+                        Text("Create customer account")
+                    }
                 }
                 AuthTextAction("Register as a technician", isLoading) {
                     onNavigate(AuthMode.REGISTER, UserRole.TECHNICIAN)
@@ -67,7 +132,8 @@ internal fun AuthModeNavigation(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Already have an account?",
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     TextButton(
                         onClick = { onNavigate(AuthMode.SIGN_IN, null) },
@@ -83,7 +149,7 @@ internal fun AuthModeNavigation(
                 }
             }
         }
-        AuthTextAction("Back", isLoading, onBack)
+        AuthTextAction("Back to welcome", isLoading, onBack)
     }
 }
 

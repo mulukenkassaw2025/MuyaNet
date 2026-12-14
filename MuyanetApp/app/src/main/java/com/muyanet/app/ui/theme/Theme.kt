@@ -8,35 +8,37 @@ import androidx.compose.ui.graphics.Color
 private val LightColorScheme = lightColorScheme(
     primary = BrandPrimary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE4F2E4),
-    onPrimaryContainer = Color(0xFF002300),
+    primaryContainer = BrandPrimaryContainer,
+    onPrimaryContainer = BrandOnPrimaryContainer,
     secondary = BrandSecondary,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7F1E8),
-    onSecondaryContainer = Color(0xFF172E1C),
+    secondaryContainer = BrandSecondaryContainer,
+    onSecondaryContainer = BrandOnSecondaryContainer,
     tertiary = BrandAccent,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFDDB3),
-    onTertiaryContainer = Color(0xFF2C1600),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = BrandAccentContainer,
+    onTertiaryContainer = BrandOnAccentContainer,
+    error = StatusError,
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
+    errorContainer = StatusErrorContainer,
     onErrorContainer = Color(0xFF410002),
     background = LightBackground,
     onBackground = LightOnBackground,
-    surface = LightBackground,
-    onSurface = LightOnBackground,
-    surfaceVariant = Color(0xFFF1F5F1),
-    onSurfaceVariant = Color(0xFF58635A),
-    outline = Color(0xFF778077),
-    outlineVariant = Color(0xFFE1E7E1),
-    inverseSurface = Color(0xFF2B322F),
-    inverseOnSurface = Color(0xFFECF2EE),
-    inversePrimary = BrandPrimaryLight
+    surface = LightSurface,
+    onSurface = LightOnSurface,
+    surfaceVariant = LightSurfaceVariant,
+    onSurfaceVariant = LightOnSurfaceVariant,
+    outline = LightOutline,
+    outlineVariant = LightOutlineVariant,
+    inverseSurface = Color(0xFF1E293B),
+    inverseOnSurface = Color(0xFFF1F5F9),
+    inversePrimary = Color(0xFF64B5F6)
 )
 
 @Composable
-fun MuyaNetTheme(content: @Composable () -> Unit) {
+fun MuyaNetTheme(
+    content: @Composable () -> Unit
+) {
     MaterialTheme(
         colorScheme = LightColorScheme,
         typography = Typography,

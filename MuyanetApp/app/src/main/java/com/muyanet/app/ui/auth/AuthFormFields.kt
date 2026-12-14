@@ -5,6 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.ui.components.CustomTextField
 
@@ -40,6 +47,7 @@ internal fun AuthPersonalDetailsFields(
             value = displayName,
             onValueChange = onDisplayNameChange,
             label = "Full name",
+            leadingIcon = Icons.Rounded.Person,
             enabled = enabled
         )
         CustomTextField(
@@ -47,6 +55,7 @@ internal fun AuthPersonalDetailsFields(
             onValueChange = onPhoneNumberChange,
             label = "Phone number",
             placeholder = "+251 9XX XXX XXX",
+            leadingIcon = Icons.Rounded.Phone,
             enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
         )
@@ -54,6 +63,7 @@ internal fun AuthPersonalDetailsFields(
             value = city,
             onValueChange = onCityChange,
             label = "City",
+            leadingIcon = Icons.Rounded.LocationCity,
             enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
         )
@@ -61,12 +71,17 @@ internal fun AuthPersonalDetailsFields(
             value = address,
             onValueChange = onAddressChange,
             label = if (role == UserRole.TECHNICIAN) "Service address" else "Home address",
+            leadingIcon = Icons.Rounded.Home,
             enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
         )
+        HorizontalDivider(
+            modifier = Modifier.padding(top = 6.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
         Text(
-            "Account details",
-            modifier = Modifier.padding(top = 8.dp),
+            "Account credentials",
+            modifier = Modifier.padding(top = 2.dp),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold
@@ -93,6 +108,7 @@ internal fun AuthAccountDetailsFields(
             value = email,
             onValueChange = onEmailChange,
             label = "Email address",
+            leadingIcon = Icons.Rounded.Email,
             enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
@@ -101,6 +117,7 @@ internal fun AuthAccountDetailsFields(
                 value = password,
                 onValueChange = onPasswordChange,
                 label = "Password",
+                leadingIcon = Icons.Rounded.Lock,
                 enabled = enabled,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 isPasswordField = true
@@ -110,6 +127,7 @@ internal fun AuthAccountDetailsFields(
                     value = confirmPassword,
                     onValueChange = onConfirmPasswordChange,
                     label = "Confirm password",
+                    leadingIcon = Icons.Rounded.Lock,
                     enabled = enabled,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     isPasswordField = true

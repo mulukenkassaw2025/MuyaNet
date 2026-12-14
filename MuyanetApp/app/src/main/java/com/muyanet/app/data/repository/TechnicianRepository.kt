@@ -1,2 +1,693 @@
 ﻿package com.muyanet.app.data.repository
 
+import android.net.Uri
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.muyanet.app.data.model.AvailabilityStatus
+import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
+import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
+import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
+import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
+import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
+import com.muyanet.app.data.model.ServiceArea
+import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFeedback
+import com.muyanet.app.data.model.TechnicianPortfolioImage
+import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianVerificationRequest
+import com.muyanet.app.data.model.User
+import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.model.VerificationDocumentMetadata
+import com.muyanet.app.data.model.VerificationStatus
+import com.muyanet.app.data.model.VerificationType
+import com.muyanet.app.data.model.WorkingDaySchedule
+import com.muyanet.app.data.remote.CloudinaryStorageException
+import com.muyanet.app.data.remote.CloudinaryStorageService
+import com.muyanet.app.data.remote.CloudinaryUploadResult
+import com.muyanet.app.data.remote.FirebaseService
+import com.muyanet.app.data.remote.UserFirestoreMapper
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+class TechnicianOperationException(message: String, cause: Throwable? = null) :
+    Exception(message, cause)
+
+data class VerificationDocumentUpload(
+    val uri: Uri,
+    val fileName: String,
+    val contentType: String,
+    val sizeBytes: Long
+)
+
+class TechnicianRepository(
+    private val auth: FirebaseAuth = FirebaseService.auth,
+    private val firestore: FirebaseFirestore = FirebaseService.firestore,
+    private val storageService: CloudinaryStorageService = CloudinaryStorageService(auth)
+) {
+    fun authenticatedEmail(user: User): String? =
+        auth.currentUser?.takeIf { it.uid == user.uid }?.email
+
+    suspend fun loadServiceCategories(user: User): List<ServiceCategory> {
+        requireAuthenticatedSession(user)
+        return try {
+            firestore.collection(SERVICE_CATEGORIES_COLLECTION)
+                .whereEqualTo("status", ACTIVE_STATUS)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { document ->
+                    document.data?.let {
+                        UserFirestoreMapper.serviceCategoryFromFirestore(document.id, it)
+                    }
+                }
+                .sortedBy { it.name.lowercase() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadPublicTechnicianProfiles(user: User): List<TechnicianProfile> {
+        requireAuthenticatedSession(user)
+        return try {
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { document ->
+                    document.data?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                }
+                .filter(TechnicianProfile::isComplete)
+                .sortedWith(
+                    compareBy<TechnicianProfile>(
+                        { it.availabilityStatus.discoveryOrder },
+                        { it.displayName.orEmpty().lowercase() }
+                    )
+                )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadProfile(user: User): TechnicianProfile? {
+        requireTechnicianSession(user)
+        return try {
+            val snapshot = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(user.uid)
+                .get()
+                .await()
+            snapshot.data?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                ?: if (snapshot.exists()) {
+                    throw TechnicianOperationException("The saved technician profile is invalid.")
+                } else {
+                    null
+                }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadCustomerFeedback(user: User): TechnicianFeedback {
+        requireTechnicianSession(user)
+        return try {
+            val reviews = firestore.collection(REVIEWS_COLLECTION)
+                .whereEqualTo("technicianUid", user.uid)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val review = document.data?.let {
+                        UserFirestoreMapper.customerReviewFromFirestore(document.id, it)
+                    } ?: throw TechnicianOperationException(
+                        "A saved customer review is invalid. Contact support."
+                    )
+                    if (review.reviewId != document.id || review.technicianUid != user.uid) {
+                        throw TechnicianOperationException(
+                            "A customer review does not match your account."
+                        )
+                    }
+                    review
+                }
+            TechnicianFeedback.fromReviews(reviews)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadPortfolioImages(
+        user: User,
+        technicianUid: String = user.uid
+    ): List<TechnicianPortfolioImage> {
+        requireAuthenticatedSession(user)
+        if (technicianUid.isBlank()) {
+            throw TechnicianOperationException("The technician profile could not be found.")
+        }
+        return try {
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(technicianUid)
+                .collection(PORTFOLIO_IMAGES_COLLECTION)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { document ->
+                    document.data?.let(UserFirestoreMapper::portfolioImageFromFirestore)
+                        ?.takeIf { image ->
+                            image.imageId == document.id &&
+                                image.storagePath == portfolioStoragePath(technicianUid, document.id)
+                        }
+                }
+                .sortedByDescending { it.createdAtMillis }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun uploadPortfolioImage(
+        user: User,
+        uri: Uri,
+        contentType: String,
+        sizeBytes: Long,
+        onProgress: (Int) -> Unit
+    ): TechnicianPortfolioImage {
+        requireTechnicianSession(user)
+        if (contentType !in SUPPORTED_PORTFOLIO_IMAGE_TYPES ||
+            sizeBytes !in 1L..MAX_PORTFOLIO_IMAGE_SIZE_BYTES.toLong()
+        ) {
+            throw TechnicianOperationException(
+                "Choose a JPEG, PNG, or WebP image no larger than 5 MB."
+            )
+        }
+
+        val imageDocument = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+            .document(user.uid)
+            .collection(PORTFOLIO_IMAGES_COLLECTION)
+            .document()
+        var uploadedAsset: CloudinaryUploadResult? = null
+        var metadataSaved = false
+
+        suspend fun rollbackUploadedImage(asset: CloudinaryUploadResult) {
+            var cleanupFailure: Exception? = null
+            try {
+                if (imageDocument.get().await().exists()) {
+                    imageDocument.delete().await()
+                }
+            } catch (error: Exception) {
+                cleanupFailure = error
+            }
+            asset.deleteToken?.let { token ->
+                try {
+                    storageService.deleteByToken(token)
+                } catch (error: Exception) {
+                    if (cleanupFailure == null) cleanupFailure = error
+                    else cleanupFailure.addSuppressed(error)
+                }
+            }
+            cleanupFailure?.let { throw it }
+        }
+
+        try {
+            val uploadResult = storageService.uploadPortfolioImage(
+                uri = uri,
+                imageId = imageDocument.id,
+                contentType = contentType,
+                sizeBytes = sizeBytes,
+                ownerUid = user.uid,
+                onProgress = onProgress
+            )
+            uploadedAsset = uploadResult
+
+            val image = TechnicianPortfolioImage(
+                imageId = imageDocument.id,
+                storagePath = uploadResult.publicId,
+                downloadUrl = uploadResult.secureUrl,
+                contentType = contentType,
+                sizeBytes = sizeBytes,
+                createdAtMillis = System.currentTimeMillis()
+            )
+            imageDocument.set(UserFirestoreMapper.toFirestoreMap(image)).await()
+            metadataSaved = true
+            return image
+        } catch (error: CancellationException) {
+            uploadedAsset?.let { asset ->
+                if (!metadataSaved) {
+                    withContext(NonCancellable) {
+                        try {
+                            rollbackUploadedImage(asset)
+                        } catch (cleanupError: Exception) {
+                            error.addSuppressed(cleanupError)
+                        }
+                    }
+                }
+            }
+            throw error
+        } catch (error: Exception) {
+            uploadedAsset?.let { asset ->
+                if (!metadataSaved) {
+                    try {
+                        rollbackUploadedImage(asset)
+                    } catch (cleanupError: Exception) {
+                        throw TechnicianOperationException(
+                            "The image uploaded, but saving its details failed and the uploaded file could not be cleaned up.",
+                            cleanupError
+                        )
+                    }
+                }
+            }
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun deletePortfolioImage(
+        user: User,
+        image: TechnicianPortfolioImage
+    ) {
+        requireTechnicianSession(user)
+        if (image.imageId.isBlank() ||
+            image.storagePath != portfolioStoragePath(user.uid, image.imageId)
+        ) {
+            throw TechnicianOperationException("The portfolio image reference is invalid.")
+        }
+        try {
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(user.uid)
+                .collection(PORTFOLIO_IMAGES_COLLECTION)
+                .document(image.imageId)
+                .delete()
+                .await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadVerificationRequests(
+        user: User
+    ): List<TechnicianVerificationRequest> {
+        requireTechnicianSession(user)
+        return try {
+            firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+                .whereEqualTo("technicianUid", user.uid)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val request = document.data?.let(
+                        UserFirestoreMapper::verificationRequestFromFirestore
+                    ) ?: throw TechnicianOperationException(
+                        "A saved verification request is invalid. Contact support."
+                    )
+                    if (request.requestId != document.id || request.technicianUid != user.uid) {
+                        throw TechnicianOperationException(
+                            "A saved verification request does not match your account."
+                        )
+                    }
+                    request
+                }
+                .sortedByDescending { it.submittedAtMillis }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun submitVerificationRequest(
+        user: User,
+        type: VerificationType,
+        documents: List<VerificationDocumentUpload>,
+        onProgress: (Int) -> Unit
+    ): TechnicianVerificationRequest {
+        requireTechnicianSession(user)
+        if (documents.isEmpty() || documents.size > MAX_VERIFICATION_DOCUMENTS ||
+            documents.any {
+                it.fileName.isBlank() || it.fileName.length > MAX_FILE_NAME_LENGTH ||
+                    it.fileName.any(Char::isISOControl) ||
+                    it.contentType !in SUPPORTED_VERIFICATION_DOCUMENT_TYPES ||
+                    it.sizeBytes !in 1L..MAX_VERIFICATION_DOCUMENT_SIZE_BYTES.toLong()
+            }
+        ) {
+            throw TechnicianOperationException(
+                "Choose 1 to $MAX_VERIFICATION_DOCUMENTS PDF, JPEG, PNG, or WebP documents, each no larger than 10 MB."
+            )
+        }
+        val latestRequest = loadVerificationRequests(user)
+            .firstOrNull { it.verificationType == type }
+        when (latestRequest?.status) {
+            VerificationStatus.PENDING ->
+                throw TechnicianOperationException("Your ${type.displayName.lowercase()} verification is already pending review.")
+            VerificationStatus.APPROVED ->
+                throw TechnicianOperationException("Your ${type.displayName.lowercase()} verification is already approved.")
+            VerificationStatus.REJECTED, null -> Unit
+        }
+
+        val requestDocument = firestore.collection(VERIFICATION_REQUESTS_COLLECTION).document()
+        val uploadedAssets = mutableListOf<CloudinaryUploadResult>()
+        var completedBytes = 0L
+        val totalBytes = documents.sumOf { it.sizeBytes }
+        try {
+            val metadataDocuments = documents.map { document ->
+                val fileId = UUID.randomUUID().toString()
+                val completedBeforeThisFile = completedBytes
+                val uploadResult = storageService.uploadVerificationDocument(
+                    uri = document.uri,
+                    requestId = requestDocument.id,
+                    fileId = fileId,
+                    fileName = document.fileName,
+                    contentType = document.contentType,
+                    sizeBytes = document.sizeBytes,
+                    ownerUid = user.uid,
+                    onProgress = { filePercent ->
+                        if (totalBytes > 0) {
+                            val currentFileBytes = document.sizeBytes * filePercent / 100L
+                            val transferred = completedBeforeThisFile + currentFileBytes
+                            onProgress((transferred * 100 / totalBytes).toInt().coerceIn(0, 100))
+                        }
+                    }
+                )
+                uploadedAssets += uploadResult
+                completedBytes += document.sizeBytes
+                VerificationDocumentMetadata(
+                    fileName = document.fileName,
+                    contentType = document.contentType,
+                    sizeBytes = document.sizeBytes,
+                    storagePath = uploadResult.publicId
+                )
+            }
+            val request = TechnicianVerificationRequest(
+                requestId = requestDocument.id,
+                technicianUid = user.uid,
+                verificationType = type,
+                documents = metadataDocuments,
+                status = VerificationStatus.PENDING,
+                submittedAtMillis = System.currentTimeMillis()
+            )
+            requestDocument.set(UserFirestoreMapper.toFirestoreMap(request)).await()
+            return request
+        } catch (error: CancellationException) {
+            withContext(NonCancellable) {
+                try {
+                    cleanupVerificationUploads(uploadedAssets)
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
+            throw error
+        } catch (error: TechnicianOperationException) {
+            cleanupVerificationUploadsAfterFailure(uploadedAssets, error)
+            throw error
+        } catch (error: Exception) {
+            cleanupVerificationUploadsAfterFailure(uploadedAssets, error)
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun saveAvailability(
+        user: User,
+        availabilityStatus: AvailabilityStatus,
+        workingHours: List<WorkingDaySchedule>
+    ): TechnicianProfile {
+        requireTechnicianSession(user)
+        val schedule = workingHours.sortedBy { it.dayOfWeek.ordinal }
+        if (schedule.map { it.dayOfWeek }.distinct().size != schedule.size ||
+            schedule.size > MAX_WORKING_DAYS ||
+            schedule.any { !it.isValid } ||
+            (availabilityStatus != AvailabilityStatus.OFF_DUTY && schedule.isEmpty())
+        ) {
+            throw TechnicianOperationException(
+                "Choose valid working hours for each selected day. Available or Busy technicians need at least one working day."
+            )
+        }
+
+        try {
+            val currentProfile = loadProfile(user)
+                ?: throw TechnicianOperationException(
+                    "Complete your professional profile before setting availability."
+                )
+            if (!currentProfile.isComplete) {
+                throw TechnicianOperationException(
+                    "Complete your professional profile before setting availability."
+                )
+            }
+            val updatedProfile = currentProfile.copy(
+                availabilityStatus = availabilityStatus,
+                workingHours = schedule
+            )
+            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(user.uid)
+                .update(
+                    mapOf(
+                        "availabilityStatus" to availabilityStatus.name,
+                        "workingHours" to schedule.map { entry ->
+                            mapOf(
+                                "dayOfWeek" to entry.dayOfWeek.name,
+                                "startLocalTime" to entry.startLocalTime,
+                                "endLocalTime" to entry.endLocalTime
+                            )
+                        }
+                    )
+                )
+                .await()
+            return updatedProfile
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun saveProfile(
+        user: User,
+        fullName: String,
+        biography: String,
+        serviceCategoryIds: List<String>,
+        skills: List<String>,
+        yearsExperience: Int,
+        city: String,
+        kebele: String,
+        phoneNumber: String,
+        telegramUsername: String,
+        availabilityStatus: AvailabilityStatus,
+        workingHours: List<WorkingDaySchedule>,
+        newPhotoUri: Uri?
+    ): TechnicianProfile {
+        requireTechnicianSession(user)
+        val name = fullName.trim()
+        val description = biography.trim()
+        val categories = serviceCategoryIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        val normalizedSkills = skills.map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinctBy { it.lowercase() }
+        val serviceCity = city.trim()
+        val serviceKebele = kebele.trim()
+        val phoneInput = phoneNumber.trim()
+        val telegram = telegramUsername.trim().removePrefix("@")
+        val schedule = workingHours.sortedBy { it.dayOfWeek.ordinal }
+        val phoneDigits = phoneInput.filter(Char::isDigit)
+        if (!phoneInput.matches(PHONE_REGEX) || phoneDigits.length !in 7..20) {
+            throw TechnicianOperationException("Enter a valid phone number.")
+        }
+        val phone = (if (phoneInput.startsWith("+")) "+" else "") + phoneDigits
+        if (telegram.isNotEmpty() && !telegram.matches(TELEGRAM_USERNAME_REGEX)) {
+            throw TechnicianOperationException(
+                "Enter a valid Telegram username (5-32 letters, numbers, or underscores)."
+            )
+        }
+        if (schedule.map { it.dayOfWeek }.distinct().size != schedule.size ||
+            schedule.size > MAX_WORKING_DAYS ||
+            schedule.any { !it.isValid } ||
+            (availabilityStatus != AvailabilityStatus.OFF_DUTY && schedule.isEmpty())
+        ) {
+            throw TechnicianOperationException(
+                "Choose valid working hours for each selected day. Available or Busy technicians need at least one working day."
+            )
+        }
+        if (name.isEmpty() || description.isEmpty() || categories.isEmpty() ||
+            categories.size > MAX_PROFILE_ITEMS || normalizedSkills.isEmpty() ||
+            normalizedSkills.size > MAX_PROFILE_ITEMS ||
+            normalizedSkills.any { it.length > MAX_SKILL_LENGTH } ||
+            yearsExperience < 0 || serviceCity.isEmpty() || serviceKebele.isEmpty()
+        ) {
+            throw TechnicianOperationException(
+                "Enter your full name, description, services, skills, city, and Kebele before saving."
+            )
+        }
+
+        var uploadedPhotoAsset: CloudinaryUploadResult? = null
+        try {
+            val activeCategoryIds = loadServiceCategories(user).mapTo(mutableSetOf()) { it.id }
+            if (categories.any { it !in activeCategoryIds }) {
+                throw TechnicianOperationException(
+                    "One or more selected services are no longer available. Update your selections."
+                )
+            }
+            uploadedPhotoAsset = newPhotoUri?.let {
+                storageService.uploadProfilePhoto(it, ownerUid = user.uid)
+            }
+            val photoUrl = uploadedPhotoAsset?.secureUrl ?: user.photoUrl
+            val profile = TechnicianProfile(
+                uid = user.uid,
+                displayName = name,
+                photoUrl = photoUrl,
+                biography = description,
+                serviceCategoryIds = categories,
+                skills = normalizedSkills,
+                yearsExperience = yearsExperience,
+                serviceArea = ServiceArea(city = serviceCity, kebele = serviceKebele),
+                phoneNumber = phone,
+                telegramUsername = telegram.ifEmpty { null },
+                availabilityStatus = availabilityStatus,
+                workingHours = schedule
+            )
+            val updatedAt = com.google.firebase.Timestamp.now()
+            val batch = firestore.batch()
+            batch.set(
+                firestore.collection(TECHNICIAN_PROFILES_COLLECTION).document(user.uid),
+                UserFirestoreMapper.toFirestoreMap(profile)
+            )
+            batch.update(
+                firestore.collection(USERS_COLLECTION).document(user.uid),
+                mapOf(
+                    "displayName" to name,
+                    "city" to serviceCity,
+                    "phoneNumber" to phone,
+                    "photoUrl" to photoUrl,
+                    "updatedAt" to updatedAt
+                )
+            )
+            batch.commit().await()
+            return profile
+        } catch (error: CancellationException) {
+            uploadedPhotoAsset?.deleteToken?.let { token ->
+                withContext(NonCancellable) {
+                    runCatching { storageService.deleteByToken(token) }
+                        .onFailure { error.addSuppressed(it) }
+                }
+            }
+            throw error
+        } catch (error: TechnicianOperationException) {
+            uploadedPhotoAsset?.deleteToken?.let { token ->
+                runCatching { storageService.deleteByToken(token) }
+                    .onFailure { error.addSuppressed(it) }
+            }
+            throw error
+        } catch (error: Exception) {
+            uploadedPhotoAsset?.deleteToken?.let { token ->
+                runCatching { storageService.deleteByToken(token) }
+                    .onFailure { error.addSuppressed(it) }
+            }
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private fun portfolioStoragePath(uid: String, imageId: String): String =
+        "$PORTFOLIO_STORAGE_PATH/$uid/$imageId"
+
+    private suspend fun cleanupVerificationUploadsAfterFailure(
+        uploadedAssets: List<CloudinaryUploadResult>,
+        originalError: Exception
+    ) {
+        try {
+            cleanupVerificationUploads(uploadedAssets)
+        } catch (cleanupError: Exception) {
+            cleanupError.addSuppressed(originalError)
+            throw TechnicianOperationException(
+                "The submission failed and one or more uploaded files could not be removed. Refresh your verification status before retrying.",
+                cleanupError
+            )
+        }
+    }
+
+    private suspend fun cleanupVerificationUploads(
+        uploadedAssets: List<CloudinaryUploadResult>
+    ) {
+        var cleanupFailure: Exception? = null
+        uploadedAssets.forEach { asset ->
+            val token = asset.deleteToken ?: return@forEach
+            try {
+                storageService.deleteByToken(token)
+            } catch (error: Exception) {
+                if (cleanupFailure == null) cleanupFailure = error
+                else cleanupFailure.addSuppressed(error)
+            }
+        }
+        cleanupFailure?.let {
+            throw TechnicianOperationException(
+                "Could not clean up every uploaded verification file.",
+                it
+            )
+        }
+    }
+
+    private fun requireTechnicianSession(user: User) {
+        requireAuthenticatedSession(user)
+        if (user.role != UserRole.TECHNICIAN) {
+            throw TechnicianOperationException("Sign in with the technician account to edit this profile.")
+        }
+    }
+
+    private fun requireAuthenticatedSession(user: User) {
+        if (auth.currentUser?.uid != user.uid) {
+            throw TechnicianOperationException("Sign in with this account to continue.")
+        }
+    }
+
+    private fun Throwable.toTechnicianMessage(): String = when (this) {
+        is FirebaseNetworkException -> "Network error. Check your connection and try again."
+        is CloudinaryStorageException -> message ?: "Could not complete this file request. Please try again."
+        is FirebaseFirestoreException -> when (code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Firestore denied this request. Check the deployed Firestore rules."
+            FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                "Your session expired. Sign in again to continue."
+            else -> "Firestore could not complete this profile request (${code.name}). Please try again."
+        }
+        else -> "Something went wrong while completing the technician operation. Please try again."
+    }
+
+    private companion object {
+        const val USERS_COLLECTION = "users"
+        const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
+        const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
+        const val REVIEWS_COLLECTION = "reviews"
+        const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
+        const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
+        const val VERIFICATION_REQUESTS_COLLECTION = "verificationRequests"
+        const val MAX_FILE_NAME_LENGTH = 255
+        const val ACTIVE_STATUS = "ACTIVE"
+        const val MAX_PROFILE_ITEMS = 20
+        const val MAX_SKILL_LENGTH = 60
+        const val MAX_WORKING_DAYS = 7
+        val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
+        val TELEGRAM_USERNAME_REGEX = Regex("""[A-Za-z0-9_]{5,32}""")
+    }
+}
+
+private val AvailabilityStatus.discoveryOrder: Int
+    get() = when (this) {
+        AvailabilityStatus.AVAILABLE -> 0
+        AvailabilityStatus.BUSY -> 1
+        AvailabilityStatus.OFF_DUTY -> 2
+    }
