@@ -1,15 +1,33 @@
 package com.muyanet.app.ui.technician
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.TechnicianProfile
@@ -27,22 +47,32 @@ import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.WorkingDay
 import com.muyanet.app.data.model.WorkingDaySchedule
 import com.muyanet.app.data.repository.TechnicianRepository
+import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.CustomOutlinedButton
 import com.muyanet.app.ui.components.CustomTextField
+import com.muyanet.app.ui.components.EmptyStateView
+import com.muyanet.app.ui.components.ErrorStateView
 import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
+import com.muyanet.app.ui.components.MuyaNetCard
+import com.muyanet.app.ui.components.MuyaNetTopBar
+import com.muyanet.app.ui.components.SectionHeader
+import com.muyanet.app.ui.components.StatusBadge
+import com.muyanet.app.ui.components.badgeTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TechnicianAvailabilityScreen(
     user: User,
     repository: TechnicianRepository,
     onEditProfile: () -> Unit,
     onHome: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    embeddedInBottomNav: Boolean = false
 ) {
     var profile by remember(user.uid) { mutableStateOf<TechnicianProfile?>(null) }
     var availabilityStatusName by rememberSaveable(user.uid) {
@@ -55,6 +85,7 @@ fun TechnicianAvailabilityScreen(
     var isSaving by remember { mutableStateOf(false) }
     var loadError by remember(user.uid) { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<Pair<String, FeedbackType>?>(null) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun reloadProfile() {
@@ -98,6 +129,7 @@ fun TechnicianAvailabilityScreen(
             endLocalTime = workingEndTimes[dayName].orEmpty()
         )
     }.sortedBy { it.dayOfWeek.ordinal }
+
     val toggleWorkingDay: (WorkingDay) -> Unit = { day ->
         val dayName = day.name
         if (dayName in selectedWorkingDays) {
@@ -111,159 +143,318 @@ fun TechnicianAvailabilityScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Availability & working hours", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Set when customers can expect you to take work. Times use the 24-hour HH:mm format.",
-            style = MaterialTheme.typography.bodyMedium
+    Column(modifier = Modifier.fillMaxSize()) {
+        MuyaNetTopBar(
+            title = "Availability & Hours",
+            subtitle = "Let customers know when you can take work",
+            onNavigateBack = if (embeddedInBottomNav) null else onHome
         )
 
-        when {
-            isLoading -> LoadingIndicator(message = "Loading your availability…")
-            loadError != null -> {
-                FeedbackMessage(loadError!!, FeedbackType.ERROR)
-                CustomOutlinedButton(
-                    text = "Try again",
-                    onClick = { scope.launch { reloadProfile() } },
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .then(
+                    if (embeddedInBottomNav) Modifier
+                    else Modifier.navigationBarsPadding()
                 )
-            }
-            profile == null -> {
-                Text(
-                    "Set up your professional profile before managing availability.",
-                    style = MaterialTheme.typography.bodyMedium
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            when {
+                isLoading -> LoadingIndicator(message = "Loading your availability…")
+                loadError != null -> ErrorStateView(
+                    message = loadError!!,
+                    onRetry = { scope.launch { reloadProfile() } },
+                    retryEnabled = !isSaving
                 )
-            }
-            else -> {
-                Text("Availability status", style = MaterialTheme.typography.titleMedium)
-                AvailabilityStatus.values().forEach { status ->
-                    FilterChip(
-                        selected = availabilityStatus == status,
-                        onClick = {
-                            availabilityStatusName = status.name
-                            feedback = null
-                        },
-                        label = { Text(status.displayName) },
-                        enabled = !isSaving
+                profile == null -> EmptyStateView(
+                    icon = Icons.Rounded.PersonOff,
+                    title = "Professional profile required",
+                    message = "Set up your professional profile before managing your availability and working hours.",
+                    actionLabel = "Set up profile",
+                    onAction = onEditProfile
+                )
+                else -> {
+                    SectionHeader(
+                        title = "Availability status",
+                        subtitle = "Customers see this status in search results"
                     )
-                }
 
-                Text("Working days", style = MaterialTheme.typography.titleMedium)
-                WorkingDay.values().forEach { day ->
-                    val dayName = day.name
-                    val isSelected = dayName in selectedWorkingDays
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            toggleWorkingDay(day)
-                            feedback = null
-                        },
-                        label = {
-                            Text(dayName.lowercase().replaceFirstChar { it.uppercase() })
-                        },
-                        enabled = !isSaving
-                    )
-                    if (isSelected) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CustomTextField(
-                                value = workingStartTimes[dayName].orEmpty(),
-                                onValueChange = {
-                                    workingStartTimes = workingStartTimes + (dayName to it)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AvailabilityStatus.values().forEach { status ->
+                            val selected = availabilityStatus == status
+                            AvailabilityStatusOptionCard(
+                                status = status,
+                                selected = selected,
+                                enabled = !isSaving,
+                                onClick = {
+                                    availabilityStatusName = status.name
                                     feedback = null
-                                },
-                                label = "Start",
-                                placeholder = "09:00",
-                                modifier = Modifier.weight(1f),
-                                enabled = !isSaving
-                            )
-                            CustomTextField(
-                                value = workingEndTimes[dayName].orEmpty(),
-                                onValueChange = {
-                                    workingEndTimes = workingEndTimes + (dayName to it)
-                                    feedback = null
-                                },
-                                label = "End",
-                                placeholder = "17:00",
-                                modifier = Modifier.weight(1f),
-                                enabled = !isSaving
+                                }
                             )
                         }
                     }
-                }
 
-                feedback?.let { (message, type) ->
-                    FeedbackMessage(message, type)
-                }
-                CustomButton(
-                    text = "Save availability",
-                    onClick = {
-                        val validationError = when {
-                            scheduleForSave.map { it.dayOfWeek }.distinct().size !=
-                                    scheduleForSave.size ->
-                                "Select each working day only once."
-                            scheduleForSave.any { !it.isValid } ->
-                                "Enter valid working hours for every selected day."
-                            availabilityStatus != AvailabilityStatus.OFF_DUTY &&
-                                    scheduleForSave.isEmpty() ->
-                                "Available or Busy status requires at least one working day."
-                            else -> null
-                        }
-                        if (validationError != null) {
-                            feedback = validationError to FeedbackType.ERROR
-                        } else {
-                            scope.launch {
-                                isSaving = true
-                                feedback = null
-                                try {
-                                    profile = repository.saveAvailability(
-                                        user = user,
-                                        availabilityStatus = availabilityStatus,
-                                        workingHours = scheduleForSave
+                    SectionHeader(
+                        title = "Working days",
+                        subtitle = "Select days and set 24-hour times (HH:mm)"
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WorkingDay.values().forEach { day ->
+                            val dayName = day.name
+                            val isSelected = dayName in selectedWorkingDays
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    toggleWorkingDay(day)
+                                    feedback = null
+                                },
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null
+                                        )
+                                    }
+                                } else null,
+                                label = {
+                                    Text(
+                                        dayName.lowercase()
+                                            .replaceFirstChar { it.uppercase() }
+                                            .take(3)
                                     )
-                                    feedback =
-                                        "Your availability was saved." to FeedbackType.SUCCESS
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    feedback = (error.message
-                                        ?: "Could not save your availability.") to FeedbackType.ERROR
-                                } finally {
-                                    isSaving = false
+                                },
+                                enabled = !isSaving,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+
+                    if (scheduleForSave.isEmpty()) {
+                        EmptyStateView(
+                            icon = Icons.Rounded.Schedule,
+                            title = "No working days selected",
+                            message = "Tap any day above to configure your start and end hours."
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            scheduleForSave.forEach { entry ->
+                                val dayName = entry.dayOfWeek.name
+                                val start = workingStartTimes[dayName].orEmpty()
+                                val end = workingEndTimes[dayName].orEmpty()
+                                val invalid = !entry.isValid
+
+                                MuyaNetCard(contentPadding = 14.dp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = dayName.lowercase()
+                                                .replaceFirstChar { it.uppercase() },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (invalid) {
+                                            Text(
+                                                text = "Use HH:mm (start < end)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        CustomTextField(
+                                            value = start,
+                                            onValueChange = {
+                                                workingStartTimes =
+                                                    workingStartTimes + (dayName to it)
+                                                feedback = null
+                                            },
+                                            label = "Start",
+                                            placeholder = "09:00",
+                                            isError = invalid,
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !isSaving
+                                        )
+                                        CustomTextField(
+                                            value = end,
+                                            onValueChange = {
+                                                workingEndTimes = workingEndTimes + (dayName to it)
+                                                feedback = null
+                                            },
+                                            label = "End",
+                                            placeholder = "17:00",
+                                            isError = invalid,
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !isSaving
+                                        )
+                                    }
                                 }
                             }
                         }
-                    },
+                    }
+
+                    feedback?.let { (message, type) ->
+                        FeedbackMessage(message, type)
+                    }
+
+                    CustomButton(
+                        text = "Save availability",
+                        leadingIcon = Icons.Rounded.Save,
+                        onClick = {
+                            val validationError = when {
+                                scheduleForSave.map { it.dayOfWeek }.distinct().size !=
+                                    scheduleForSave.size ->
+                                    "Select each working day only once."
+                                scheduleForSave.any { !it.isValid } ->
+                                    "Enter valid working hours (HH:mm) for every selected day."
+                                availabilityStatus != AvailabilityStatus.OFF_DUTY &&
+                                    scheduleForSave.isEmpty() ->
+                                    "Available or Busy status requires at least one working day."
+                                else -> null
+                            }
+                            if (validationError != null) {
+                                feedback = validationError to FeedbackType.ERROR
+                            } else {
+                                scope.launch {
+                                    isSaving = true
+                                    feedback = null
+                                    try {
+                                        profile = repository.saveAvailability(
+                                            user = user,
+                                            availabilityStatus = availabilityStatus,
+                                            workingHours = scheduleForSave
+                                        )
+                                        feedback =
+                                            "Your availability was saved." to FeedbackType.SUCCESS
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Exception) {
+                                        feedback = (error.message
+                                            ?: "Could not save your availability.") to FeedbackType.ERROR
+                                    } finally {
+                                        isSaving = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isSaving,
+                        loading = isSaving,
+                        fullWidth = true
+                    )
+                }
+            }
+
+            if (!embeddedInBottomNav) {
+                CustomOutlinedButton(
+                    text = "Edit professional profile",
+                    leadingIcon = Icons.Rounded.Edit,
+                    onClick = onEditProfile,
                     enabled = !isSaving,
-                    loading = isSaving,
-                    modifier = Modifier.fillMaxWidth()
+                    fullWidth = true
+                )
+                CustomOutlinedButton(
+                    text = "Sign out",
+                    leadingIcon = Icons.AutoMirrored.Rounded.Logout,
+                    onClick = { showSignOutDialog = true },
+                    enabled = !isSaving,
+                    isDestructive = true,
+                    fullWidth = true
                 )
             }
-        }
 
-        CustomOutlinedButton(
-            text = "Edit professional profile",
-            onClick = onEditProfile,
-            enabled = !isSaving,
-            modifier = Modifier.fillMaxWidth()
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+
+    if (showSignOutDialog) {
+        ConfirmationDialog(
+            title = "Sign out of MuyaNet?",
+            message = "You can sign back in anytime using your email and password.",
+            confirmText = "Sign out",
+            isDestructive = true,
+            icon = Icons.AutoMirrored.Rounded.Logout,
+            onConfirm = {
+                showSignOutDialog = false
+                onSignOut()
+            },
+            onDismiss = { showSignOutDialog = false }
         )
-        CustomOutlinedButton(
-            text = "Back to dashboard",
-            onClick = onHome,
-            enabled = !isSaving,
-            modifier = Modifier.fillMaxWidth()
+    }
+}
+
+@Composable
+private fun AvailabilityStatusOptionCard(
+    status: AvailabilityStatus,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val description = when (status) {
+        AvailabilityStatus.AVAILABLE -> "Ready to accept new customer inquiries"
+        AvailabilityStatus.BUSY -> "Currently occupied, limited availability"
+        AvailabilityStatus.OFF_DUTY -> "Not taking requests right now"
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+            }
         )
-        CustomOutlinedButton(
-            text = "Sign out",
-            onClick = onSignOut,
-            enabled = !isSaving,
-            modifier = Modifier.fillMaxWidth()
-        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                enabled = enabled
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = status.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            StatusBadge(
+                text = status.displayName,
+                tone = status.badgeTone()
+            )
+        }
     }
 }

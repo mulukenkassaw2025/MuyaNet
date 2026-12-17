@@ -82,7 +82,7 @@ class UserFirestoreMapperTest {
         val image = TechnicianPortfolioImage(
             imageId = "image-123",
             storagePath = "technicianPortfolios/technician-123/image-123",
-            downloadUrl = "https://firebasestorage.googleapis.com/v0/b/example/o/image",
+            downloadUrl = "https://res.cloudinary.com/demo/image/upload/v1/technicianPortfolios/technician-123/image-123",
             contentType = "image/png",
             sizeBytes = 2048,
             createdAtMillis = 1_700_000_000_123
@@ -103,7 +103,7 @@ class UserFirestoreMapperTest {
             TechnicianPortfolioImage(
                 imageId = "image-123",
                 storagePath = "technicianPortfolios/technician-123/image-123",
-                downloadUrl = "https://firebasestorage.googleapis.com/v0/b/example/o/image",
+                downloadUrl = "https://res.cloudinary.com/demo/image/upload/v1/technicianPortfolios/technician-123/image-123",
                 contentType = "image/png",
                 sizeBytes = 2048,
                 createdAtMillis = 1_700_000_000_123

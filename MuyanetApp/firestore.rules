@@ -203,7 +203,7 @@ service cloud.firestore {
           && data.imageId == imageId
           && data.storagePath == 'technicianPortfolios/' + uid + '/' + imageId
           && data.downloadUrl is string
-          && data.downloadUrl.matches('^https://firebasestorage.googleapis.com/.*$')
+          && data.downloadUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/image/upload/.*$')
           && data.contentType in ['image/jpeg', 'image/png', 'image/webp']
           && data.sizeBytes is int
           && data.sizeBytes > 0

@@ -5,22 +5,17 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageReference
-import com.google.firebase.storage.StorageException
-import com.google.firebase.storage.StorageMetadata
-import com.google.firebase.storage.UploadTask
 import com.muyanet.app.data.model.AvailabilityStatus
-import com.muyanet.app.data.model.ServiceCategory
-import com.muyanet.app.data.model.ServiceArea
-import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
-import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
-import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
+import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
+import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
-import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.ServiceArea
+import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.TechnicianPortfolioImage
+import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianVerificationRequest
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -28,6 +23,9 @@ import com.muyanet.app.data.model.VerificationDocumentMetadata
 import com.muyanet.app.data.model.VerificationStatus
 import com.muyanet.app.data.model.VerificationType
 import com.muyanet.app.data.model.WorkingDaySchedule
+import com.muyanet.app.data.remote.CloudinaryStorageException
+import com.muyanet.app.data.remote.CloudinaryStorageService
+import com.muyanet.app.data.remote.CloudinaryUploadResult
 import com.muyanet.app.data.remote.FirebaseService
 import com.muyanet.app.data.remote.UserFirestoreMapper
 import kotlinx.coroutines.CancellationException
@@ -49,7 +47,7 @@ data class VerificationDocumentUpload(
 class TechnicianRepository(
     private val auth: FirebaseAuth = FirebaseService.auth,
     private val firestore: FirebaseFirestore = FirebaseService.firestore,
-    private val storage: FirebaseStorage = FirebaseStorage.getInstance()
+    private val storageService: CloudinaryStorageService = CloudinaryStorageService(auth)
 ) {
     fun authenticatedEmail(user: User): String? =
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
@@ -171,7 +169,7 @@ class TechnicianRepository(
                     document.data?.let(UserFirestoreMapper::portfolioImageFromFirestore)
                         ?.takeIf { image ->
                             image.imageId == document.id &&
-                                    image.storagePath == portfolioStoragePath(technicianUid, document.id)
+                                image.storagePath == portfolioStoragePath(technicianUid, document.id)
                         }
                 }
                 .sortedByDescending { it.createdAtMillis }
@@ -202,12 +200,10 @@ class TechnicianRepository(
             .document(user.uid)
             .collection(PORTFOLIO_IMAGES_COLLECTION)
             .document()
-        val path = portfolioStoragePath(user.uid, imageDocument.id)
-        val storageReference = storage.reference.child(path)
-        var uploadTask: UploadTask? = null
-        var uploadCompleted = false
+        var uploadedAsset: CloudinaryUploadResult? = null
         var metadataSaved = false
-        suspend fun rollbackUploadedImage() {
+
+        suspend fun rollbackUploadedImage(asset: CloudinaryUploadResult) {
             var cleanupFailure: Exception? = null
             try {
                 if (imageDocument.get().await().exists()) {
@@ -216,39 +212,32 @@ class TechnicianRepository(
             } catch (error: Exception) {
                 cleanupFailure = error
             }
-            try {
-                storageReference.delete().await()
-            } catch (error: StorageException) {
-                if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) {
+            asset.deleteToken?.let { token ->
+                try {
+                    storageService.deleteByToken(token)
+                } catch (error: Exception) {
                     if (cleanupFailure == null) cleanupFailure = error
                     else cleanupFailure.addSuppressed(error)
                 }
-            } catch (error: Exception) {
-                if (cleanupFailure == null) cleanupFailure = error
-                else cleanupFailure.addSuppressed(error)
             }
             cleanupFailure?.let { throw it }
         }
+
         try {
-            val metadata = StorageMetadata.Builder()
-                .setContentType(contentType)
-                .build()
-            uploadTask = storageReference.putFile(uri, metadata)
-            uploadTask.addOnProgressListener { snapshot ->
-                if (snapshot.totalByteCount > 0) {
-                    onProgress(
-                        (snapshot.bytesTransferred * 100 / snapshot.totalByteCount)
-                            .toInt()
-                            .coerceIn(0, 100)
-                    )
-                }
-            }
-            uploadTask.await()
-            uploadCompleted = true
+            val uploadResult = storageService.uploadPortfolioImage(
+                uri = uri,
+                imageId = imageDocument.id,
+                contentType = contentType,
+                sizeBytes = sizeBytes,
+                ownerUid = user.uid,
+                onProgress = onProgress
+            )
+            uploadedAsset = uploadResult
+
             val image = TechnicianPortfolioImage(
                 imageId = imageDocument.id,
-                storagePath = path,
-                downloadUrl = storageReference.downloadUrl.await().toString(),
+                storagePath = uploadResult.publicId,
+                downloadUrl = uploadResult.secureUrl,
                 contentType = contentType,
                 sizeBytes = sizeBytes,
                 createdAtMillis = System.currentTimeMillis()
@@ -257,26 +246,29 @@ class TechnicianRepository(
             metadataSaved = true
             return image
         } catch (error: CancellationException) {
-            uploadTask?.cancel()
-            if ((uploadCompleted || uploadTask?.isSuccessful == true) && !metadataSaved) {
-                withContext(NonCancellable) {
-                    try {
-                        rollbackUploadedImage()
-                    } catch (cleanupError: Exception) {
-                        error.addSuppressed(cleanupError)
+            uploadedAsset?.let { asset ->
+                if (!metadataSaved) {
+                    withContext(NonCancellable) {
+                        try {
+                            rollbackUploadedImage(asset)
+                        } catch (cleanupError: Exception) {
+                            error.addSuppressed(cleanupError)
+                        }
                     }
                 }
             }
             throw error
         } catch (error: Exception) {
-            if ((uploadCompleted || uploadTask?.isSuccessful == true) && !metadataSaved) {
-                try {
-                    rollbackUploadedImage()
-                } catch (cleanupError: Exception) {
-                    throw TechnicianOperationException(
-                        "The image uploaded, but saving its details failed and the uploaded file could not be cleaned up.",
-                        cleanupError
-                    )
+            uploadedAsset?.let { asset ->
+                if (!metadataSaved) {
+                    try {
+                        rollbackUploadedImage(asset)
+                    } catch (cleanupError: Exception) {
+                        throw TechnicianOperationException(
+                            "The image uploaded, but saving its details failed and the uploaded file could not be cleaned up.",
+                            cleanupError
+                        )
+                    }
                 }
             }
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
@@ -294,11 +286,6 @@ class TechnicianRepository(
             throw TechnicianOperationException("The portfolio image reference is invalid.")
         }
         try {
-            try {
-                storage.reference.child(image.storagePath).delete().await()
-            } catch (error: StorageException) {
-                if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw error
-            }
             firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
                 .document(user.uid)
                 .collection(PORTFOLIO_IMAGES_COLLECTION)
@@ -355,9 +342,9 @@ class TechnicianRepository(
         if (documents.isEmpty() || documents.size > MAX_VERIFICATION_DOCUMENTS ||
             documents.any {
                 it.fileName.isBlank() || it.fileName.length > MAX_FILE_NAME_LENGTH ||
-                        it.fileName.any(Char::isISOControl) ||
-                        it.contentType !in SUPPORTED_VERIFICATION_DOCUMENT_TYPES ||
-                        it.sizeBytes !in 1L..MAX_VERIFICATION_DOCUMENT_SIZE_BYTES.toLong()
+                    it.fileName.any(Char::isISOControl) ||
+                    it.contentType !in SUPPORTED_VERIFICATION_DOCUMENT_TYPES ||
+                    it.sizeBytes !in 1L..MAX_VERIFICATION_DOCUMENT_SIZE_BYTES.toLong()
             }
         ) {
             throw TechnicianOperationException(
@@ -375,37 +362,36 @@ class TechnicianRepository(
         }
 
         val requestDocument = firestore.collection(VERIFICATION_REQUESTS_COLLECTION).document()
-        val uploadedReferences = mutableListOf<StorageReference>()
-        var activeUploadTask: UploadTask? = null
+        val uploadedAssets = mutableListOf<CloudinaryUploadResult>()
         var completedBytes = 0L
         val totalBytes = documents.sumOf { it.sizeBytes }
         try {
             val metadataDocuments = documents.map { document ->
-                val fileExtension = document.contentType.toFileExtension()
-                val storageFileName = "${UUID.randomUUID()}.$fileExtension"
-                val storagePath =
-                    "$VERIFICATION_STORAGE_PATH/${user.uid}/${requestDocument.id}/$storageFileName"
-                val storageReference = storage.reference.child(storagePath)
-                uploadedReferences += storageReference
+                val fileId = UUID.randomUUID().toString()
                 val completedBeforeThisFile = completedBytes
-                val uploadMetadata = StorageMetadata.Builder()
-                    .setContentType(document.contentType)
-                    .build()
-                val uploadTask = storageReference.putFile(document.uri, uploadMetadata)
-                activeUploadTask = uploadTask
-                uploadTask.addOnProgressListener { snapshot ->
-                    if (totalBytes > 0) {
-                        val transferred = completedBeforeThisFile + snapshot.bytesTransferred
-                        onProgress((transferred * 100 / totalBytes).toInt().coerceIn(0, 100))
+                val uploadResult = storageService.uploadVerificationDocument(
+                    uri = document.uri,
+                    requestId = requestDocument.id,
+                    fileId = fileId,
+                    fileName = document.fileName,
+                    contentType = document.contentType,
+                    sizeBytes = document.sizeBytes,
+                    ownerUid = user.uid,
+                    onProgress = { filePercent ->
+                        if (totalBytes > 0) {
+                            val currentFileBytes = document.sizeBytes * filePercent / 100L
+                            val transferred = completedBeforeThisFile + currentFileBytes
+                            onProgress((transferred * 100 / totalBytes).toInt().coerceIn(0, 100))
+                        }
                     }
-                }
-                uploadTask.await()
+                )
+                uploadedAssets += uploadResult
                 completedBytes += document.sizeBytes
                 VerificationDocumentMetadata(
                     fileName = document.fileName,
                     contentType = document.contentType,
                     sizeBytes = document.sizeBytes,
-                    storagePath = storagePath
+                    storagePath = uploadResult.publicId
                 )
             }
             val request = TechnicianVerificationRequest(
@@ -419,20 +405,19 @@ class TechnicianRepository(
             requestDocument.set(UserFirestoreMapper.toFirestoreMap(request)).await()
             return request
         } catch (error: CancellationException) {
-            activeUploadTask?.cancel()
             withContext(NonCancellable) {
                 try {
-                    cleanupVerificationUploads(uploadedReferences)
+                    cleanupVerificationUploads(uploadedAssets)
                 } catch (cleanupError: Exception) {
                     error.addSuppressed(cleanupError)
                 }
             }
             throw error
         } catch (error: TechnicianOperationException) {
-            cleanupVerificationUploadsAfterFailure(uploadedReferences, error)
+            cleanupVerificationUploadsAfterFailure(uploadedAssets, error)
             throw error
         } catch (error: Exception) {
-            cleanupVerificationUploadsAfterFailure(uploadedReferences, error)
+            cleanupVerificationUploadsAfterFailure(uploadedAssets, error)
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
     }
@@ -550,6 +535,7 @@ class TechnicianRepository(
             )
         }
 
+        var uploadedPhotoAsset: CloudinaryUploadResult? = null
         try {
             val activeCategoryIds = loadServiceCategories(user).mapTo(mutableSetOf()) { it.id }
             if (categories.any { it !in activeCategoryIds }) {
@@ -557,7 +543,10 @@ class TechnicianRepository(
                     "One or more selected services are no longer available. Update your selections."
                 )
             }
-            val photoUrl = newPhotoUri?.let { uploadProfilePhoto(user.uid, it) } ?: user.photoUrl
+            uploadedPhotoAsset = newPhotoUri?.let {
+                storageService.uploadProfilePhoto(it, ownerUid = user.uid)
+            }
+            val photoUrl = uploadedPhotoAsset?.secureUrl ?: user.photoUrl
             val profile = TechnicianProfile(
                 uid = user.uid,
                 displayName = name,
@@ -591,51 +580,54 @@ class TechnicianRepository(
             batch.commit().await()
             return profile
         } catch (error: CancellationException) {
+            uploadedPhotoAsset?.deleteToken?.let { token ->
+                withContext(NonCancellable) {
+                    runCatching { storageService.deleteByToken(token) }
+                        .onFailure { error.addSuppressed(it) }
+                }
+            }
             throw error
         } catch (error: TechnicianOperationException) {
+            uploadedPhotoAsset?.deleteToken?.let { token ->
+                runCatching { storageService.deleteByToken(token) }
+                    .onFailure { error.addSuppressed(it) }
+            }
             throw error
         } catch (error: Exception) {
+            uploadedPhotoAsset?.deleteToken?.let { token ->
+                runCatching { storageService.deleteByToken(token) }
+                    .onFailure { error.addSuppressed(it) }
+            }
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
-    }
-
-    private suspend fun uploadProfilePhoto(uid: String, uri: Uri): String {
-        val photoReference = storage.reference
-            .child("$PROFILE_PHOTOS_PATH/$uid/profile.jpg")
-        photoReference.putFile(uri).await()
-        return photoReference.downloadUrl.await().toString()
     }
 
     private fun portfolioStoragePath(uid: String, imageId: String): String =
         "$PORTFOLIO_STORAGE_PATH/$uid/$imageId"
 
     private suspend fun cleanupVerificationUploadsAfterFailure(
-        uploadedReferences: List<StorageReference>,
+        uploadedAssets: List<CloudinaryUploadResult>,
         originalError: Exception
     ) {
         try {
-            cleanupVerificationUploads(uploadedReferences)
+            cleanupVerificationUploads(uploadedAssets)
         } catch (cleanupError: Exception) {
             cleanupError.addSuppressed(originalError)
             throw TechnicianOperationException(
-                "The submission failed and one or more uploaded private files could not be removed. Refresh your verification status before retrying.",
+                "The submission failed and one or more uploaded files could not be removed. Refresh your verification status before retrying.",
                 cleanupError
             )
         }
     }
 
     private suspend fun cleanupVerificationUploads(
-        uploadedReferences: List<StorageReference>
+        uploadedAssets: List<CloudinaryUploadResult>
     ) {
         var cleanupFailure: Exception? = null
-        uploadedReferences.forEach { reference ->
+        uploadedAssets.forEach { asset ->
+            val token = asset.deleteToken ?: return@forEach
             try {
-                reference.delete().await()
-            } catch (error: StorageException) {
-                if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) {
-                    if (cleanupFailure == null) cleanupFailure = error
-                    else cleanupFailure.addSuppressed(error)
-                }
+                storageService.deleteByToken(token)
             } catch (error: Exception) {
                 if (cleanupFailure == null) cleanupFailure = error
                 else cleanupFailure.addSuppressed(error)
@@ -647,14 +639,6 @@ class TechnicianRepository(
                 it
             )
         }
-    }
-
-    private fun String.toFileExtension(): String = when (this) {
-        "application/pdf" -> "pdf"
-        "image/jpeg" -> "jpg"
-        "image/png" -> "png"
-        "image/webp" -> "webp"
-        else -> throw TechnicianOperationException("This verification document type is not supported.")
     }
 
     private fun requireTechnicianSession(user: User) {
@@ -672,21 +656,13 @@ class TechnicianRepository(
 
     private fun Throwable.toTechnicianMessage(): String = when (this) {
         is FirebaseNetworkException -> "Network error. Check your connection and try again."
+        is CloudinaryStorageException -> message ?: "Could not complete this file request. Please try again."
         is FirebaseFirestoreException -> when (code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                 "Firestore denied this request. Check the deployed Firestore rules."
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
                 "Your session expired. Sign in again to continue."
             else -> "Firestore could not complete this profile request (${code.name}). Please try again."
-        }
-        is StorageException -> when (errorCode) {
-            StorageException.ERROR_NOT_AUTHENTICATED ->
-                "Your session expired while uploading the photo. Sign in again."
-            StorageException.ERROR_NOT_AUTHORIZED ->
-                "Storage denied this file operation. Check the deployed Storage rules."
-            StorageException.ERROR_OBJECT_NOT_FOUND ->
-                "The requested Storage object could not be found."
-            else -> "Firebase Storage could not complete this file request. Please try again."
         }
         else -> "Something went wrong while completing the technician operation. Please try again."
     }
@@ -696,10 +672,8 @@ class TechnicianRepository(
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
         const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
         const val REVIEWS_COLLECTION = "reviews"
-        const val PROFILE_PHOTOS_PATH = "profilePhotos"
         const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
         const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
-        const val VERIFICATION_STORAGE_PATH = "verificationDocuments"
         const val VERIFICATION_REQUESTS_COLLECTION = "verificationRequests"
         const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
