@@ -108,6 +108,7 @@ documents or reviewer-only notes.
 | `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
 | `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
 | `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
+| `isDiscoverable` | boolean | Server-managed | True only when the technician profile is complete, the account status is `ACTIVE`, and the latest Identity and Professional verification requests are both `APPROVED`. Clients cannot set or change this field. |
 | `createdAt` | Timestamp | Yes | Profile creation time. |
 | `updatedAt` | Timestamp | Yes | Last profile update time. |
 
@@ -263,9 +264,9 @@ proposal.
 
 ## Access and privacy requirements
 
-- Customers may read active technician profiles, active categories, and
-  approved reviews. They may create their own favorites, reviews, and
-  complaints, but may not approve or moderate them.
+- Customers may read technician profiles only when `isDiscoverable` is true,
+  active categories, and approved reviews. They may create their own favorites,
+  reviews, and complaints, but may not approve or moderate them.
 - Technicians may edit their own permitted public profile fields and submit
   verification requests. They may read their own verification status and
   feedback; they cannot read another technician's private evidence or dashboard
@@ -281,7 +282,10 @@ proposal.
   requires it. The initial product scope does not include booking a technician.
 
 These are schema-level requirements; they must be enforced by Firestore and
-Storage Security Rules, not only by app UI checks.
+Storage Security Rules, not only by app UI checks. Cloud Functions maintain
+`technicianProfiles/{uid}.isDiscoverable` when account, profile, or verification
+data changes. After deploying the function, an active administrator must invoke
+`backfillTechnicianDirectoryEligibility` once to initialize existing profiles.
 
 ## Team review checklist
 
@@ -306,7 +310,8 @@ The Kotlin models currently define `User`, `CustomerProfile`, and
 `TechnicianProfile`, and `UserFirestoreMapper` maps those models. The technician
 profile mapper stores `serviceArea` as a map containing `city` and `kebele`,
 and stores working schedules as weekday/time maps. The profile screen and
-Firestore rules validate availability status and working-hour entries. The
-technician dashboard reads reviews for the signed-in technician and derives
-rating totals from approved reviews. Other proposed collections and fields in
-this document may not yet be implemented.
+Firestore rules validate availability status and working-hour entries. Cloud
+Functions maintain the server-managed discovery flag; the customer directory
+pages discoverable profiles and derives displayed ratings from approved
+reviews. Other proposed collections and fields in this document may not yet be
+implemented.

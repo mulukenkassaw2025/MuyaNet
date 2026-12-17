@@ -1,7 +1,9 @@
 import { v2 as cloudinary } from "cloudinary";
 import * as admin from "firebase-admin";
+import { FieldPath, Timestamp, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { defineSecret } from "firebase-functions/params";
-import { onRequest } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
+import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import type { Request, Response } from "express";
 
 admin.initializeApp();
@@ -33,6 +35,12 @@ const SAFE_FILE_ID_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
 type UploadPurpose = "PROFILE_PHOTO" | "PORTFOLIO_IMAGE" | "VERIFICATION_DOCUMENT";
 type UserRole = "CUSTOMER" | "TECHNICIAN" | "ADMIN";
 type AccountStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
+type VerificationType = "IDENTITY" | "PROFESSIONAL";
+
+const REQUIRED_TECHNICIAN_VERIFICATIONS: readonly VerificationType[] = [
+  "IDENTITY",
+  "PROFESSIONAL",
+];
 
 interface AuthenticatedCaller {
   uid: string;
@@ -45,6 +53,160 @@ class HttpError extends Error {
     super(message);
   }
 }
+
+function hasCompleteTechnicianProfile(
+  uid: string,
+  data: Record<string, unknown>,
+): boolean {
+  const serviceArea = data.serviceArea;
+  if (typeof serviceArea !== "object" || serviceArea === null) {
+    return false;
+  }
+  const area = serviceArea as Record<string, unknown>;
+  const hasTextList = (value: unknown): boolean => Array.isArray(value)
+    && value.length > 0
+    && value.every((item) => typeof item === "string" && item.trim().length > 0);
+  const availabilityStatus = data.availabilityStatus;
+  const workingHours = data.workingHours;
+  const yearsExperience = data.yearsExperience;
+  return data.uid === uid
+    && typeof data.displayName === "string"
+    && data.displayName.trim().length > 0
+    && typeof data.biography === "string"
+    && data.biography.trim().length > 0
+    && hasTextList(data.serviceCategoryIds)
+    && hasTextList(data.skills)
+    && typeof area.city === "string"
+    && area.city.trim().length > 0
+    && typeof area.kebele === "string"
+    && area.kebele.trim().length > 0
+    && typeof data.phoneNumber === "string"
+    && /^\+?[0-9]{7,20}$/.test(data.phoneNumber)
+    && typeof yearsExperience === "number"
+    && Number.isInteger(yearsExperience)
+    && yearsExperience >= 0
+    && typeof availabilityStatus === "string"
+    && ["AVAILABLE", "BUSY", "OFF_DUTY"].includes(availabilityStatus)
+    && Array.isArray(workingHours)
+    && (availabilityStatus === "OFF_DUTY" || workingHours.length > 0);
+}
+
+async function synchronizeTechnicianDiscoverability(uid: string): Promise<void> {
+  const database = admin.firestore();
+  const profileRef = database.collection("technicianProfiles").doc(uid);
+  const userRef = database.collection("users").doc(uid);
+  const verificationQuery = database.collection("verificationRequests")
+    .where("technicianUid", "==", uid);
+
+  await database.runTransaction(async (transaction) => {
+    const [userSnapshot, profileSnapshot, verificationSnapshot] = await Promise.all([
+      transaction.get(userRef),
+      transaction.get(profileRef),
+      transaction.get(verificationQuery),
+    ]);
+    if (!profileSnapshot.exists) {
+      return;
+    }
+
+    const user = userSnapshot.data();
+    const profile = (profileSnapshot.data() ?? {}) as Record<string, unknown>;
+    const latestStatusByType = new Map<VerificationType, {
+      status: string;
+      submittedAtMillis: number;
+    }>();
+    for (const request of verificationSnapshot.docs) {
+      const type = request.get("verificationType") as VerificationType | undefined;
+      if (!type || !REQUIRED_TECHNICIAN_VERIFICATIONS.includes(type)) {
+        continue;
+      }
+      const timestamp = request.get("submittedAt");
+      if (!(timestamp instanceof Timestamp)) {
+        continue;
+      }
+      const submittedAtMillis = timestamp.toMillis();
+      const current = latestStatusByType.get(type);
+      if (!current || submittedAtMillis >= current.submittedAtMillis) {
+        latestStatusByType.set(type, {
+          status: String(request.get("status") ?? ""),
+          submittedAtMillis,
+        });
+      }
+    }
+
+    const isActiveTechnician = user?.role === "TECHNICIAN"
+      && user?.accountStatus === "ACTIVE";
+    const hasApprovedVerifications = REQUIRED_TECHNICIAN_VERIFICATIONS.every(
+      (type) => latestStatusByType.get(type)?.status === "APPROVED",
+    );
+    const isDiscoverable = isActiveTechnician
+      && hasCompleteTechnicianProfile(uid, profile)
+      && hasApprovedVerifications;
+
+    if (profile.isDiscoverable !== isDiscoverable) {
+      transaction.update(profileRef, { isDiscoverable });
+    }
+  });
+}
+
+export const syncDirectoryEligibilityFromUser = onDocumentWritten(
+  { document: "users/{uid}", retry: true },
+  async (event) => synchronizeTechnicianDiscoverability(event.params.uid),
+);
+
+export const syncDirectoryEligibilityFromProfile = onDocumentWritten(
+  { document: "technicianProfiles/{uid}", retry: true },
+  async (event) => synchronizeTechnicianDiscoverability(event.params.uid),
+);
+
+export const syncDirectoryEligibilityFromVerification = onDocumentWritten(
+  { document: "verificationRequests/{requestId}", retry: true },
+  async (event) => {
+    const verification = event.data?.after.data() ?? event.data?.before.data();
+    const uid = verification?.technicianUid;
+    if (typeof uid === "string" && uid.length > 0) {
+      await synchronizeTechnicianDiscoverability(uid);
+    }
+  },
+);
+
+export const backfillTechnicianDirectoryEligibility = onCall(
+  { region: "us-central1" },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+    }
+    const adminSnapshot = await admin.firestore().collection("users").doc(uid).get();
+    if (adminSnapshot.get("role") !== "ADMIN" ||
+      adminSnapshot.get("accountStatus") !== "ACTIVE"
+    ) {
+      throw new HttpsError("permission-denied", "An active administrator is required.");
+    }
+
+    const profiles = admin.firestore().collection("technicianProfiles");
+    let cursor: QueryDocumentSnapshot | undefined;
+    let processedProfiles = 0;
+    while (true) {
+      let query = profiles.orderBy(FieldPath.documentId()).limit(100);
+      if (cursor) {
+        query = query.startAfter(cursor);
+      }
+      const page = await query.get();
+      if (page.empty) {
+        break;
+      }
+      await Promise.all(
+        page.docs.map((profile) => synchronizeTechnicianDiscoverability(profile.id)),
+      );
+      processedProfiles += page.size;
+      cursor = page.docs[page.docs.length - 1];
+      if (page.size < 100) {
+        break;
+      }
+    }
+    return { processedProfiles };
+  },
+);
 
 function getCloudinaryCredentials(): {
   cloudName: string;

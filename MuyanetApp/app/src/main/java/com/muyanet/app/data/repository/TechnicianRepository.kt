@@ -3,12 +3,16 @@
 import android.net.Uri
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
+import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
 import com.muyanet.app.data.model.ServiceArea
@@ -36,6 +40,12 @@ import java.util.UUID
 
 class TechnicianOperationException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
+
+data class TechnicianProfilePage(
+    val profiles: List<TechnicianProfile>,
+    val lastDocument: DocumentSnapshot?,
+    val hasMore: Boolean
+)
 
 data class VerificationDocumentUpload(
     val uri: Uri,
@@ -77,6 +87,7 @@ class TechnicianRepository(
         requireAuthenticatedSession(user)
         return try {
             firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .whereEqualTo(DIRECTORY_ELIGIBLE_FIELD, true)
                 .get()
                 .await()
                 .documents
@@ -91,6 +102,105 @@ class TechnicianRepository(
                     )
                 )
         } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadPublicTechnicianProfilePage(
+        user: User,
+        pageSize: Int = DIRECTORY_PAGE_SIZE,
+        lastDocument: DocumentSnapshot? = null
+    ): TechnicianProfilePage {
+        requireAuthenticatedSession(user)
+        if (pageSize !in 1..MAX_DIRECTORY_PAGE_SIZE) {
+            throw TechnicianOperationException(
+                "Technician page size must be between 1 and $MAX_DIRECTORY_PAGE_SIZE."
+            )
+        }
+
+        return try {
+            var query = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .whereEqualTo(DIRECTORY_ELIGIBLE_FIELD, true)
+                .orderBy(FieldPath.documentId())
+                .limit((pageSize + 1).toLong())
+            if (lastDocument != null) {
+                query = query.startAfter(lastDocument)
+            }
+
+            val documents = query.get().await().documents
+            val pageDocuments = documents.take(pageSize)
+            val profiles = pageDocuments.mapNotNull { document ->
+                document.data
+                    ?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                    ?.takeIf(TechnicianProfile::isComplete)
+            }.sortedWith(
+                compareBy<TechnicianProfile>(
+                    { it.availabilityStatus.discoveryOrder },
+                    { it.displayName.orEmpty().lowercase() }
+                )
+            )
+
+            TechnicianProfilePage(
+                profiles = profiles,
+                lastDocument = pageDocuments.lastOrNull(),
+                hasMore = documents.size > pageSize
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadApprovedTechnicianFeedback(
+        user: User,
+        technicianUids: List<String>
+    ): Map<String, TechnicianFeedback> {
+        requireAuthenticatedSession(user)
+        val uniqueUids = technicianUids.filter(String::isNotBlank).distinct()
+        if (uniqueUids.isEmpty()) return emptyMap()
+
+        return try {
+            val reviews = uniqueUids.chunked(MAX_TECHNICIAN_UIDS_PER_REVIEW_QUERY)
+                .flatMap { uidBatch ->
+                    firestore.collection(REVIEWS_COLLECTION)
+                        .whereEqualTo(
+                            "moderationStatus",
+                            ReviewModerationStatus.APPROVED.name
+                        )
+                        .whereIn("technicianUid", uidBatch)
+                        .get()
+                        .await()
+                        .documents
+                        .map { document ->
+                            val review = document.data?.let {
+                                UserFirestoreMapper.customerReviewFromFirestore(
+                                    document.id,
+                                    it
+                                )
+                            } ?: throw TechnicianOperationException(
+                                "An approved technician review is invalid."
+                            )
+                            if (review.moderationStatus != ReviewModerationStatus.APPROVED ||
+                                review.technicianUid !in uidBatch
+                            ) {
+                                throw TechnicianOperationException(
+                                    "An approved technician review does not match the query."
+                                )
+                            }
+                            review
+                        }
+                }
+
+            reviews.groupBy { it.technicianUid }
+                .mapValues { (_, technicianReviews) ->
+                    TechnicianFeedback.fromReviews(technicianReviews)
+                }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
             throw error
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
@@ -565,7 +675,8 @@ class TechnicianRepository(
             val batch = firestore.batch()
             batch.set(
                 firestore.collection(TECHNICIAN_PROFILES_COLLECTION).document(user.uid),
-                UserFirestoreMapper.toFirestoreMap(profile)
+                UserFirestoreMapper.toFirestoreMap(profile),
+                SetOptions.merge()
             )
             batch.update(
                 firestore.collection(USERS_COLLECTION).document(user.uid),
@@ -675,6 +786,10 @@ class TechnicianRepository(
         const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
         const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
         const val VERIFICATION_REQUESTS_COLLECTION = "verificationRequests"
+        const val DIRECTORY_ELIGIBLE_FIELD = "isDiscoverable"
+        const val DIRECTORY_PAGE_SIZE = 24
+        const val MAX_DIRECTORY_PAGE_SIZE = 50
+        const val MAX_TECHNICIAN_UIDS_PER_REVIEW_QUERY = 30
         const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20

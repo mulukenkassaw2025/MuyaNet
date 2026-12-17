@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WorkHistory
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
@@ -66,6 +68,7 @@ import com.muyanet.app.ui.theme.StatusSuccess
 import com.muyanet.app.ui.theme.StatusWarning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,7 +76,8 @@ fun TechnicianCard(
     profile: TechnicianProfile,
     categoriesById: Map<String, ServiceCategory>,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    feedback: TechnicianFeedback? = null
 ) {
     val categoryNames = profile.serviceCategoryIds.map { id ->
         categoriesById[id]?.name ?: id
@@ -165,6 +169,25 @@ fun TechnicianCard(
                         }
                     }
                 }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = StatusWarning,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = feedback?.takeIf { it.reviewCount > 0 }?.let {
+                            "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} reviews)"
+                        } ?: "No ratings yet",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -254,7 +277,8 @@ fun TechnicianDetailBottomSheet(
     profile: TechnicianProfile,
     categoriesById: Map<String, ServiceCategory>,
     repository: TechnicianRepository,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    feedback: TechnicianFeedback? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -335,6 +359,24 @@ fun TechnicianDetailBottomSheet(
                                 showDot = false
                             )
                         }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = StatusWarning,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = feedback?.takeIf { it.reviewCount > 0 }?.let {
+                                "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} reviews)"
+                            } ?: "No ratings yet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
