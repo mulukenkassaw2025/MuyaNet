@@ -193,6 +193,45 @@ class UserFirestoreMapperTest {
     }
 
     @Test
+    fun serviceCategoryMapperReadsOptionalDescriptionAndIconName() {
+        val withIconName = UserFirestoreMapper.serviceCategoryFromFirestore(
+            id = "electrical",
+            data = mapOf(
+                "categoryName" to "Electrical",
+                "description" to "  Wiring and lighting repairs  ",
+                "iconName" to "electrical",
+                "status" to "ACTIVE"
+            )
+        )
+        val withLegacyIconField = UserFirestoreMapper.serviceCategoryFromFirestore(
+            id = "cleaning",
+            data = mapOf(
+                "categoryName" to "Cleaning",
+                "icon" to "cleaning",
+                "status" to "ACTIVE"
+            )
+        )
+
+        assertEquals(
+            ServiceCategory(
+                id = "electrical",
+                name = "Electrical",
+                description = "Wiring and lighting repairs",
+                iconName = "electrical"
+            ),
+            withIconName
+        )
+        assertEquals(
+            ServiceCategory(
+                id = "cleaning",
+                name = "Cleaning",
+                iconName = "cleaning"
+            ),
+            withLegacyIconField
+        )
+    }
+
+    @Test
     fun technicianProfileMapperTreatsLegacyServiceAreaStringAsCity() {
         val profile = UserFirestoreMapper.technicianProfileFromFirestore(
             mapOf(

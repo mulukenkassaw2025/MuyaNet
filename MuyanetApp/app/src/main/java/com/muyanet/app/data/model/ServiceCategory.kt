@@ -3,6 +3,7 @@
 data class ServiceCategory(
     val id: String,
     val name: String,
-    val description: String? = null
+    val description: String? = null,
+    val iconName: String? = null
 )
 
