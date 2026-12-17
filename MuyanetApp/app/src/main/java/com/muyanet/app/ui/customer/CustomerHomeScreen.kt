@@ -1,3 +1,4 @@
+
 package com.muyanet.app.ui.customer
 
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,7 @@ sealed interface CustomerHomeCategoryState {
     data object Loading : CustomerHomeCategoryState
     data object Empty : CustomerHomeCategoryState
     data class Error(val message: String) : CustomerHomeCategoryState
+
     data class Content(
         val categories: List<ServiceCategory>,
         val refreshError: String? = null
@@ -80,16 +82,28 @@ fun CustomerHomeScreen(
     modifier: Modifier = Modifier
 ) {
     var categoryState by remember(user.uid) {
-        mutableStateOf<CustomerHomeCategoryState>(CustomerHomeCategoryState.Loading)
+        mutableStateOf<CustomerHomeCategoryState>(
+            CustomerHomeCategoryState.Loading
+        )
     }
-    var isRefreshing by remember(user.uid) { mutableStateOf(false) }
-    var searchQuery by rememberSaveable(user.uid) { mutableStateOf("") }
+
+    var isRefreshing by remember(user.uid) {
+        mutableStateOf(false)
+    }
+
+    var searchQuery by rememberSaveable(user.uid) {
+        mutableStateOf("")
+    }
+
     val scope = rememberCoroutineScope()
 
     suspend fun loadCategories(isManualRefresh: Boolean) {
-        val currentContent = categoryState as? CustomerHomeCategoryState.Content
+        val currentContent =
+            categoryState as? CustomerHomeCategoryState.Content
+
         if (isManualRefresh) {
             isRefreshing = true
+
             if (currentContent != null) {
                 categoryState = currentContent.copy(refreshError = null)
             } else {
@@ -101,6 +115,7 @@ fun CustomerHomeScreen(
 
         try {
             val categories = repository.loadServiceCategories(user)
+
             categoryState = if (categories.isEmpty()) {
                 CustomerHomeCategoryState.Empty
             } else {
@@ -109,7 +124,9 @@ fun CustomerHomeScreen(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            val message = error.message ?: "Could not load service categories."
+            val message =
+                error.message ?: "Could not load service categories."
+
             categoryState = if (currentContent != null) {
                 currentContent.copy(refreshError = message)
             } else {
@@ -130,7 +147,11 @@ fun CustomerHomeScreen(
         isRefreshing = isRefreshing,
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
-        onRefresh = { scope.launch { loadCategories(isManualRefresh = true) } },
+        onRefresh = {
+            scope.launch {
+                loadCategories(isManualRefresh = true)
+            }
+        },
         onCategorySelected = onCategorySelected,
         onBrowseAllTechnicians = onBrowseAllTechnicians,
         onSignOut = onSignOut,
@@ -153,14 +174,23 @@ fun CustomerHomeContent(
     modifier: Modifier = Modifier
 ) {
     val trimmedQuery = searchQuery.trim()
-    val categories = (categoryState as? CustomerHomeCategoryState.Content)?.categories.orEmpty()
+
+    val categories =
+        (categoryState as? CustomerHomeCategoryState.Content)
+            ?.categories.orEmpty()
+
     val filteredCategories = remember(categories, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
             categories
         } else {
             categories.filter { category ->
-                category.name.contains(trimmedQuery, ignoreCase = true) ||
-                    category.description.orEmpty().contains(trimmedQuery, ignoreCase = true)
+                category.name.contains(
+                    trimmedQuery,
+                    ignoreCase = true
+                ) || category.description.orEmpty().contains(
+                    trimmedQuery,
+                    ignoreCase = true
+                )
             }
         }
     }
@@ -179,13 +209,15 @@ fun CustomerHomeContent(
                 actions = {
                     IconButton(
                         onClick = onRefresh,
-                        enabled = !isRefreshing && categoryState !is CustomerHomeCategoryState.Loading
+                        enabled = !isRefreshing &&
+                                categoryState !is CustomerHomeCategoryState.Loading
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = "Refresh service categories"
                         )
                     }
+
                     TextButton(onClick = onSignOut) {
                         Text("Sign out")
                     }
@@ -207,7 +239,10 @@ fun CustomerHomeContent(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 156.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(
+                    horizontal = 20.dp,
+                    vertical = 16.dp
+                ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -218,14 +253,21 @@ fun CustomerHomeContent(
                     )
                 }
 
-                if (isRefreshing && categoryState is CustomerHomeCategoryState.Content) {
+                if (
+                    isRefreshing &&
+                    categoryState is CustomerHomeCategoryState.Content
+                ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -235,6 +277,7 @@ fun CustomerHomeContent(
                                 text = "Service categories",
                                 style = MaterialTheme.typography.titleLarge
                             )
+
                             if (categories.isNotEmpty()) {
                                 Text(
                                     text = "${filteredCategories.size} available",
@@ -286,6 +329,7 @@ fun CustomerHomeContent(
                                     message = categoryState.message,
                                     type = FeedbackType.ERROR
                                 )
+
                                 CustomButton(
                                     text = "Try again",
                                     onClick = onRefresh,
@@ -311,7 +355,9 @@ fun CustomerHomeContent(
                                     title = "No matching services",
                                     message = "No service categories match \"$trimmedQuery\". Try another keyword or clear your search.",
                                     actionLabel = "Clear search",
-                                    onAction = { onSearchQueryChange("") }
+                                    onAction = {
+                                        onSearchQueryChange("")
+                                    }
                                 )
                             }
                         } else {
@@ -321,7 +367,9 @@ fun CustomerHomeContent(
                             ) { category ->
                                 ServiceCategoryCard(
                                     category = category,
-                                    onClick = { onCategorySelected(category) }
+                                    onClick = {
+                                        onCategorySelected(category)
+                                    }
                                 )
                             }
                         }
@@ -356,10 +404,12 @@ private fun CustomerWelcomeBanner(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
+
             Text(
                 text = "Discover trusted local technicians by service category and connect directly with professionals near you.",
                 style = MaterialTheme.typography.bodyMedium
             )
+
             CustomOutlinedButton(
                 text = "Browse all technicians",
                 onClick = onBrowseAllTechnicians,
@@ -379,7 +429,9 @@ private fun ServiceCategoryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                alpha = 0.45f
+            )
         )
     ) {
         Column(
@@ -394,6 +446,7 @@ private fun ServiceCategoryCard(
                 verticalAlignment = Alignment.Top
             ) {
                 ServiceCategoryIcon(category = category)
+
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = "View ${category.name} technicians",
@@ -401,15 +454,20 @@ private fun ServiceCategoryCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
             val description = category.description?.trim().orEmpty()
+
             Text(
-                text = description.ifEmpty { "Find technicians offering ${category.name.lowercase()}" },
+                text = description.ifEmpty {
+                    "Find technicians offering ${category.name.lowercase()}"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -430,7 +488,9 @@ private fun CategoryEmptyStateCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                alpha = 0.35f
+            )
         )
     ) {
         Column(
@@ -446,15 +506,18 @@ private fun CategoryEmptyStateCard(
                 modifier = Modifier.size(32.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
+
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium
             )
+
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
             CustomOutlinedButton(
                 text = actionLabel,
                 onClick = onAction,
@@ -463,6 +526,8 @@ private fun CategoryEmptyStateCard(
         }
     }
 }
+
+// Preview data
 
 private val PreviewCategories = listOf(
     ServiceCategory(
@@ -503,28 +568,12 @@ private val PreviewCategories = listOf(
     )
 )
 
-@Preview(name = "Customer Home Light")
-@Composable
-private fun CustomerHomeContentLightPreview() {
-    MuyaNetTheme(darkTheme = false) {
-        CustomerHomeContent(
-            displayName = "Abebe",
-            categoryState = CustomerHomeCategoryState.Content(PreviewCategories),
-            isRefreshing = false,
-            searchQuery = "",
-            onSearchQueryChange = {},
-            onRefresh = {},
-            onCategorySelected = {},
-            onBrowseAllTechnicians = {},
-            onSignOut = {}
-        )
-    }
-}
+// Light theme previews only
 
-@Preview(name = "Customer Home Dark")
+@Preview(name = "Customer Home")
 @Composable
-private fun CustomerHomeContentDarkPreview() {
-    MuyaNetTheme(darkTheme = true) {
+private fun CustomerHomeContentPreview() {
+    MuyaNetTheme {
         CustomerHomeContent(
             displayName = "Abebe",
             categoryState = CustomerHomeCategoryState.Content(PreviewCategories),
@@ -581,7 +630,9 @@ private fun CustomerHomeErrorPreview() {
     MuyaNetTheme {
         CustomerHomeContent(
             displayName = "Abebe",
-            categoryState = CustomerHomeCategoryState.Error("Network error. Check your connection and try again."),
+            categoryState = CustomerHomeCategoryState.Error(
+                "Network error. Check your connection and try again."
+            ),
             isRefreshing = false,
             searchQuery = "",
             onSearchQueryChange = {},

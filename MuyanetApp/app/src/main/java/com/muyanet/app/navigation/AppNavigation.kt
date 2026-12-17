@@ -1,5 +1,6 @@
 package com.muyanet.app.navigation
 
+import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,7 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.NavHostController
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -55,6 +58,7 @@ import com.muyanet.app.ui.components.BottomNavTab
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.FullScreenLoadingState
 import com.muyanet.app.ui.components.MuyaNetBottomBar
+import com.muyanet.app.ui.customer.CustomerHomeScreen
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
 import com.muyanet.app.ui.profile.AccountProfileScreen
 import com.muyanet.app.ui.technician.TechnicianAvailabilityScreen
@@ -66,6 +70,9 @@ import com.muyanet.app.ui.technician.TechnicianVerificationScreen
 private object CustomerTabRoute {
     const val Explore = "customer/tab/explore"
     const val Account = "customer/tab/account"
+    const val Directory = "customer/directory"
+    const val DirectoryWithCategory = "$Directory?categoryId={categoryId}"
+    const val CategoryIdArgument = "categoryId"
 }
 
 private object TechnicianTabRoute {
@@ -624,6 +631,11 @@ private fun CustomerHomeShell(
     val tabNavController = rememberNavController()
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val selectedTabRoute = if (currentRoute == CustomerTabRoute.DirectoryWithCategory) {
+        CustomerTabRoute.Explore
+    } else {
+        currentRoute
+    }
 
     val tabs = remember {
         listOf(
@@ -648,7 +660,7 @@ private fun CustomerHomeShell(
         bottomBar = {
             MuyaNetBottomBar(
                 tabs = tabs,
-                currentRoute = currentRoute,
+                currentRoute = selectedTabRoute,
                 onTabSelected = { tab -> navigateToTab(tabNavController, tab.route) }
             )
         }
@@ -663,9 +675,37 @@ private fun CustomerHomeShell(
             exitTransition = { fadeOut(tween(140)) }
         ) {
             composable(CustomerTabRoute.Explore) {
+                CustomerHomeScreen(
+                    user = user,
+                    repository = repository,
+                    onCategorySelected = { category ->
+                        tabNavController.navigate(
+                            "${CustomerTabRoute.Directory}?${CustomerTabRoute.CategoryIdArgument}=${Uri.encode(category.id)}"
+                        )
+                    },
+                    onBrowseAllTechnicians = {
+                        tabNavController.navigate(CustomerTabRoute.Directory)
+                    },
+                    onSignOut = onSignOut
+                )
+            }
+            composable(
+                route = CustomerTabRoute.DirectoryWithCategory,
+                arguments = listOf(
+                    navArgument(CustomerTabRoute.CategoryIdArgument) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { entry ->
                 TechnicianDirectoryScreen(
                     user = user,
-                    repository = repository
+                    repository = repository,
+                    initialCategoryId = entry.arguments?.getString(
+                        CustomerTabRoute.CategoryIdArgument
+                    ),
+                    onNavigateBack = { tabNavController.popBackStack() }
                 )
             }
             composable(CustomerTabRoute.Account) {
