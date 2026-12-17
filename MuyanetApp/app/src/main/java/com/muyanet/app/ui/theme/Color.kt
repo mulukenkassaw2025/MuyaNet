@@ -1,23 +1,25 @@
+
 package com.muyanet.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core MuyaNet Brand Palette
-val BrandPrimary = Color(0xFF2196F3)
-val BrandPrimaryDeep = Color(0xFF1565C0)
-val BrandPrimaryContainer = Color(0xFFE3F2FD)
-val BrandOnPrimaryContainer = Color(0xFF0A2E5C)
+// Core MuyaNet Leaf Green Brand Palette
+val BrandPrimary = Color(0xFF006400)
+val BrandPrimaryDeep = Color(0xFF004D00)
+val BrandPrimaryContainer = Color(0xFFE2F0E2)
+val BrandOnPrimaryContainer = Color(0xFF123512)
 
 val BrandPrimaryLight = Color(0xFF80C780)
 val BrandSecondary = Color(0xFF4F6650)
 val BrandSecondaryContainer = Color(0xFFE5F2E6)
 val BrandOnSecondaryContainer = Color(0xFF152E18)
 
+// Accent Palette
 val BrandAccent = Color(0xFF8A5100)
 val BrandAccentContainer = Color(0xFFFFE6C2)
 val BrandOnAccentContainer = Color(0xFF3A1F00)
 
-// Light Surface & Neutral Scale (Banking / Marketplace Grade)
+// Light Surface & Neutral Scale
 val LightBackground = Color(0xFFF5F7FB)
 val LightSurface = Color(0xFFFFFFFF)
 val LightSurfaceVariant = Color(0xFFEEF2F7)
