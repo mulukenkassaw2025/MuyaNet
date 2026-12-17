@@ -259,10 +259,15 @@ object UserFirestoreMapper {
         val name = (data["categoryName"] as? String)?.trim()?.takeIf(String::isNotEmpty)
             ?: return null
         if (data["status"] != "ACTIVE") return null
+        val description = (data["description"] as? String)?.trim()?.takeIf(String::isNotEmpty)
+        val iconName = ((data["iconName"] as? String) ?: (data["icon"] as? String))
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
         return ServiceCategory(
             id = id,
             name = name,
-            description = data["description"] as? String
+            description = description,
+            iconName = iconName
         )
     }
 

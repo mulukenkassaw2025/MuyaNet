@@ -75,11 +75,20 @@ class TechnicianRepository(
         }
     }
 
-    suspend fun loadPublicTechnicianProfiles(user: User): List<TechnicianProfile> {
+    suspend fun loadPublicTechnicianProfiles(
+        user: User,
+        categoryId: String? = null
+    ): List<TechnicianProfile> {
         requireAuthenticatedSession(user)
+        val normalizedCategoryId = categoryId?.trim()?.takeIf(String::isNotEmpty)
         return try {
-            firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
-                .get()
+            val collection = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+            val query = if (normalizedCategoryId != null) {
+                collection.whereArrayContains("serviceCategoryIds", normalizedCategoryId)
+            } else {
+                collection
+            }
+            query.get()
                 .await()
                 .documents
                 .mapNotNull { document ->
@@ -677,7 +686,7 @@ class TechnicianRepository(
                 "Firestore denied this request. Check the deployed Firestore rules."
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
                 "Your session expired. Sign in again to continue."
-            else -> "Firestore could not complete this profile request (${code.name}). Please try again."
+            else -> "Firestore could not complete this request (${code.name}). Please try again."
         }
         is StorageException -> when (errorCode) {
             StorageException.ERROR_NOT_AUTHENTICATED ->
@@ -688,7 +697,7 @@ class TechnicianRepository(
                 "The requested Storage object could not be found."
             else -> "Firebase Storage could not complete this file request. Please try again."
         }
-        else -> "Something went wrong while completing the technician operation. Please try again."
+        else -> "Something went wrong while completing the request. Please try again."
     }
 
     private companion object {
