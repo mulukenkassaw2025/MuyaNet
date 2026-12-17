@@ -1,31 +1,49 @@
 package com.muyanet.app.navigation
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LockPerson
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.muyanet.app.data.model.AccountStatus
+import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.repository.AuthRepository
 import com.muyanet.app.data.repository.AuthState
@@ -33,16 +51,29 @@ import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.auth.AuthEntryScreen
 import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
-import com.muyanet.app.ui.components.CustomButton
-import com.muyanet.app.ui.components.CustomOutlinedButton
-import com.muyanet.app.ui.components.LoadingIndicator
-import com.muyanet.app.ui.customer.CustomerHomeScreen
+import com.muyanet.app.ui.components.BottomNavTab
+import com.muyanet.app.ui.components.EmptyStateView
+import com.muyanet.app.ui.components.FullScreenLoadingState
+import com.muyanet.app.ui.components.MuyaNetBottomBar
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
+import com.muyanet.app.ui.profile.AccountProfileScreen
 import com.muyanet.app.ui.technician.TechnicianAvailabilityScreen
 import com.muyanet.app.ui.technician.TechnicianDashboardScreen
-import com.muyanet.app.ui.technician.TechnicianProfileScreen
 import com.muyanet.app.ui.technician.TechnicianPortfolioScreen
+import com.muyanet.app.ui.technician.TechnicianProfileScreen
 import com.muyanet.app.ui.technician.TechnicianVerificationScreen
+
+private object CustomerTabRoute {
+    const val Explore = "customer/tab/explore"
+    const val Account = "customer/tab/account"
+}
+
+private object TechnicianTabRoute {
+    const val Dashboard = "technician/tab/dashboard"
+    const val Availability = "technician/tab/availability"
+    const val Portfolio = "technician/tab/portfolio"
+    const val Account = "technician/tab/account"
+}
 
 @Composable
 fun AppNavigation(
@@ -67,22 +98,20 @@ fun AppNavigation(
             is AuthState.SignedIn -> {
                 val user = (authState as AuthState.SignedIn).user
                 val suspended = user.accountStatus == AccountStatus.SUSPENDED ||
-                        user.accountStatus == AccountStatus.DEACTIVATED
+                    user.accountStatus == AccountStatus.DEACTIVATED
                 val current = navController.currentDestination?.route
                 val target = when {
                     suspended -> Screen.Start
                     user.role == UserRole.TECHNICIAN &&
-                            current !in setOf(
-                        Screen.TechnicianProfileSetup,
-                        Screen.TechnicianProfileEdit,
-                        Screen.TechnicianAvailability,
-                        Screen.TechnicianPortfolio,
-                        Screen.TechnicianVerification,
-                        Screen.Home
-                    ) -> Screen.TechnicianProfileSetup
+                        current !in setOf(
+                            Screen.TechnicianProfileSetup,
+                            Screen.TechnicianProfileEdit,
+                            Screen.TechnicianAvailability,
+                            Screen.TechnicianPortfolio,
+                            Screen.TechnicianVerification,
+                            Screen.Home
+                        ) -> Screen.TechnicianProfileSetup
                     user.role == UserRole.TECHNICIAN -> current
-                    user.role == UserRole.CUSTOMER &&
-                            current in setOf(Screen.Home, Screen.TechnicianDirectory) -> current
                     else -> Screen.Home
                 }
                 if (target != null && current != target) {
@@ -96,7 +125,6 @@ fun AppNavigation(
                 val current = navController.currentDestination?.route
                 if (current in setOf(
                         Screen.Home,
-                        Screen.TechnicianDirectory,
                         Screen.TechnicianProfileSetup,
                         Screen.TechnicianProfileEdit,
                         Screen.TechnicianAvailability,
@@ -117,11 +145,22 @@ fun AppNavigation(
     NavHost(
         navController = navController,
         startDestination = Screen.Start,
-        modifier = modifier,
-        enterTransition = { EnterTransition.None },
-        exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None },
-        popExitTransition = { ExitTransition.None }
+        modifier = modifier.background(MaterialTheme.colorScheme.background),
+        enterTransition = {
+            fadeIn(animationSpec = tween(220)) +
+                slideInHorizontally(animationSpec = tween(220)) { it / 12 }
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(180))
+        },
+        popEnterTransition = {
+            fadeIn(animationSpec = tween(220)) +
+                slideInHorizontally(animationSpec = tween(220)) { -it / 12 }
+        },
+        popExitTransition = {
+            fadeOut(animationSpec = tween(180)) +
+                slideOutHorizontally(animationSpec = tween(180)) { it / 12 }
+        }
     ) {
         composable(Screen.Start) { StartScreen(authState, authRepository, startCallbacks) }
         composable(Screen.Home) {
@@ -132,30 +171,7 @@ fun AppNavigation(
                 onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) },
                 onManageAvailability = { goTo(Screen.TechnicianAvailability) },
                 onManagePortfolio = { goTo(Screen.TechnicianPortfolio) },
-                onManageVerification = { goTo(Screen.TechnicianVerification) },
-                onOpenTechnicianDirectory = { categoryId ->
-                    goTo(Screen.technicianDirectoryRoute(categoryId))
-                }
-            )
-        }
-        composable(
-            route = Screen.TechnicianDirectory,
-            arguments = listOf(
-                navArgument(Screen.TechnicianDirectoryArgCategoryId) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                }
-            )
-        ) { backStackEntry ->
-            val categoryId = backStackEntry.arguments
-                ?.getString(Screen.TechnicianDirectoryArgCategoryId)
-            TechnicianDirectoryDestination(
-                authState = authState,
-                authRepository = authRepository,
-                technicianRepository = technicianRepository,
-                initialCategoryId = categoryId,
-                onBack = { navController.navigateUp() }
+                onManageVerification = { goTo(Screen.TechnicianVerification) }
             )
         }
         composable(Screen.TechnicianProfileSetup) {
@@ -210,28 +226,36 @@ fun AppNavigation(
         composable(Screen.SignIn) {
             AuthFormScreen(
                 mode = AuthMode.SIGN_IN, role = null, authRepository = authRepository,
-                onNavigate = { mode, role -> navController.navigate(routeFor(mode, role)) },
+                onNavigate = { mode, role ->
+                    navController.navigate(routeFor(mode, role)) { launchSingleTop = true }
+                },
                 onBack = navController::navigateUp
             )
         }
         composable(Screen.RegisterCustomer) {
             AuthFormScreen(
                 mode = AuthMode.REGISTER, role = UserRole.CUSTOMER, authRepository = authRepository,
-                onNavigate = { mode, role -> navController.navigate(routeFor(mode, role)) },
+                onNavigate = { mode, role ->
+                    navController.navigate(routeFor(mode, role)) { launchSingleTop = true }
+                },
                 onBack = navController::navigateUp
             )
         }
         composable(Screen.RegisterTechnician) {
             AuthFormScreen(
                 mode = AuthMode.REGISTER, role = UserRole.TECHNICIAN, authRepository = authRepository,
-                onNavigate = { mode, role -> navController.navigate(routeFor(mode, role)) },
+                onNavigate = { mode, role ->
+                    navController.navigate(routeFor(mode, role)) { launchSingleTop = true }
+                },
                 onBack = navController::navigateUp
             )
         }
         composable(Screen.PasswordReset) {
             AuthFormScreen(
                 mode = AuthMode.PASSWORD_RESET, role = null, authRepository = authRepository,
-                onNavigate = { mode, role -> navController.navigate(routeFor(mode, role)) },
+                onNavigate = { mode, role ->
+                    navController.navigate(routeFor(mode, role)) { launchSingleTop = true }
+                },
                 onBack = navController::navigateUp
             )
         }
@@ -268,8 +292,7 @@ private fun TechnicianVerificationDestination(
             message = authState.message,
             onSignOut = authRepository::signOut
         )
-        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
+        AuthState.Loading, AuthState.SignedOut -> FullScreenLoadingState(
             message = "Checking your account…"
         )
     }
@@ -305,8 +328,7 @@ private fun TechnicianPortfolioDestination(
             message = authState.message,
             onSignOut = authRepository::signOut
         )
-        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
+        AuthState.Loading, AuthState.SignedOut -> FullScreenLoadingState(
             message = "Checking your account…"
         )
     }
@@ -344,8 +366,7 @@ private fun TechnicianAvailabilityDestination(
             message = authState.message,
             onSignOut = authRepository::signOut
         )
-        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
+        AuthState.Loading, AuthState.SignedOut -> FullScreenLoadingState(
             message = "Checking your account…"
         )
     }
@@ -383,8 +404,7 @@ private fun TechnicianProfileDestination(
             message = authState.message,
             onSignOut = authRepository::signOut
         )
-        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
+        AuthState.Loading, AuthState.SignedOut -> FullScreenLoadingState(
             message = "Checking your account…"
         )
     }
@@ -404,8 +424,7 @@ private fun StartScreen(
     callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>
 ) {
     when (authState) {
-        AuthState.Loading -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
+        AuthState.Loading -> FullScreenLoadingState(
             message = "Checking your account…"
         )
         AuthState.SignedOut -> AuthEntryScreen(
@@ -415,11 +434,11 @@ private fun StartScreen(
         )
         is AuthState.ProfileError -> IssueScreen(
             title = "Profile unavailable",
-            message = (authState as AuthState.ProfileError).message,
+            message = authState.message,
             onSignOut = authRepository::signOut
         )
         is AuthState.SignedIn -> {
-            val user = (authState as AuthState.SignedIn).user
+            val user = authState.user
             if (user.accountStatus == AccountStatus.SUSPENDED ||
                 user.accountStatus == AccountStatus.DEACTIVATED
             ) {
@@ -429,8 +448,7 @@ private fun StartScreen(
                     onSignOut = authRepository::signOut
                 )
             } else {
-                LoadingIndicator(
-                    modifier = Modifier.padding(24.dp),
+                FullScreenLoadingState(
                     message = "Opening your account…"
                 )
             }
@@ -446,105 +464,231 @@ private fun HomeScreen(
     onEditTechnicianProfile: () -> Unit = {},
     onManageAvailability: () -> Unit = {},
     onManagePortfolio: () -> Unit = {},
-    onManageVerification: () -> Unit = {},
-    onOpenTechnicianDirectory: (String?) -> Unit = {}
+    onManageVerification: () -> Unit = {}
 ) {
     when (authState) {
         is AuthState.SignedIn -> {
             val user = authState.user
             when (user.role) {
-                UserRole.TECHNICIAN -> {
-                    TechnicianDashboardScreen(
-                        user = user,
-                        repository = technicianRepository,
-                        onEditProfile = onEditTechnicianProfile,
-                        onManageAvailability = onManageAvailability,
-                        onManagePortfolio = onManagePortfolio,
-                        onManageVerification = onManageVerification,
-                        onSignOut = authRepository::signOut
-                    )
-                }
-                UserRole.CUSTOMER -> {
-                    CustomerHomeScreen(
-                        user = user,
-                        repository = technicianRepository,
-                        onCategorySelected = { category ->
-                            onOpenTechnicianDirectory(category.id)
-                        },
-                        onBrowseAllTechnicians = {
-                            onOpenTechnicianDirectory(null)
-                        },
-                        onSignOut = authRepository::signOut
-                    )
-                }
-                else -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            "Welcome, ${user.displayName}",
-                            style = MaterialTheme.typography.headlineMedium
-                        )
-                        Text(
-                            "You are signed in as ${user.role.name.lowercase()}.",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        CustomOutlinedButton(
-                            text = "Sign out",
-                            onClick = authRepository::signOut,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
+                UserRole.TECHNICIAN -> TechnicianHomeShell(
+                    user = user,
+                    repository = technicianRepository,
+                    onEditTechnicianProfile = onEditTechnicianProfile,
+                    onManageVerification = onManageVerification,
+                    onSignOut = authRepository::signOut,
+                    onOpenStandaloneAvailability = onManageAvailability,
+                    onOpenStandalonePortfolio = onManagePortfolio
+                )
+                UserRole.CUSTOMER -> CustomerHomeShell(
+                    user = user,
+                    repository = technicianRepository,
+                    onSignOut = authRepository::signOut
+                )
+                UserRole.ADMIN -> AccountProfileScreen(
+                    user = user,
+                    repository = technicianRepository,
+                    onSignOut = authRepository::signOut
+                )
             }
         }
-        AuthState.Loading -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
-            message = "Loading…"
-        )
+        AuthState.Loading -> FullScreenLoadingState(message = "Loading…")
         else -> Unit
     }
 }
 
 @Composable
-private fun TechnicianDirectoryDestination(
-    authState: AuthState,
-    authRepository: AuthRepository,
-    technicianRepository: TechnicianRepository,
-    initialCategoryId: String?,
-    onBack: () -> Unit
+private fun TechnicianHomeShell(
+    user: User,
+    repository: TechnicianRepository,
+    onEditTechnicianProfile: () -> Unit,
+    onManageVerification: () -> Unit,
+    onSignOut: () -> Unit,
+    onOpenStandaloneAvailability: () -> Unit,
+    onOpenStandalonePortfolio: () -> Unit
 ) {
-    when (authState) {
-        is AuthState.SignedIn -> {
-            val user = authState.user
-            if (user.role == UserRole.CUSTOMER) {
-                TechnicianDirectoryScreen(
+    val tabNavController = rememberNavController()
+    val backStackEntry by tabNavController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val tabs = remember {
+        listOf(
+            BottomNavTab(
+                route = TechnicianTabRoute.Dashboard,
+                label = "Dashboard",
+                selectedIcon = Icons.Rounded.Dashboard,
+                unselectedIcon = Icons.Outlined.Dashboard
+            ),
+            BottomNavTab(
+                route = TechnicianTabRoute.Availability,
+                label = "Schedule",
+                selectedIcon = Icons.Rounded.Schedule,
+                unselectedIcon = Icons.Outlined.Schedule
+            ),
+            BottomNavTab(
+                route = TechnicianTabRoute.Portfolio,
+                label = "Portfolio",
+                selectedIcon = Icons.Rounded.PhotoLibrary,
+                unselectedIcon = Icons.Outlined.PhotoLibrary
+            ),
+            BottomNavTab(
+                route = TechnicianTabRoute.Account,
+                label = "Account",
+                selectedIcon = Icons.Rounded.Person,
+                unselectedIcon = Icons.Outlined.Person
+            )
+        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            MuyaNetBottomBar(
+                tabs = tabs,
+                currentRoute = currentRoute,
+                onTabSelected = { tab -> navigateToTab(tabNavController, tab.route) }
+            )
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = tabNavController,
+            startDestination = TechnicianTabRoute.Dashboard,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(140)) }
+        ) {
+            composable(TechnicianTabRoute.Dashboard) {
+                TechnicianDashboardScreen(
                     user = user,
-                    repository = technicianRepository,
-                    initialCategoryId = initialCategoryId,
-                    onBack = onBack
+                    repository = repository,
+                    onEditProfile = onEditTechnicianProfile,
+                    onManageAvailability = {
+                        navigateToTab(tabNavController, TechnicianTabRoute.Availability)
+                    },
+                    onManagePortfolio = {
+                        navigateToTab(tabNavController, TechnicianTabRoute.Portfolio)
+                    },
+                    onManageVerification = onManageVerification,
+                    onSignOut = onSignOut,
+                    embeddedInBottomNav = true
                 )
-            } else {
-                IssueScreen(
-                    title = "Customer account required",
-                    message = "Sign in with a customer account to browse technicians.",
-                    onSignOut = authRepository::signOut
+            }
+            composable(TechnicianTabRoute.Availability) {
+                TechnicianAvailabilityScreen(
+                    user = user,
+                    repository = repository,
+                    onEditProfile = onEditTechnicianProfile,
+                    onHome = {
+                        if (!tabNavController.popBackStack()) {
+                            onOpenStandaloneAvailability()
+                        }
+                    },
+                    onSignOut = onSignOut,
+                    embeddedInBottomNav = true
+                )
+            }
+            composable(TechnicianTabRoute.Portfolio) {
+                TechnicianPortfolioScreen(
+                    user = user,
+                    repository = repository,
+                    onHome = {
+                        if (!tabNavController.popBackStack()) {
+                            onOpenStandalonePortfolio()
+                        }
+                    },
+                    onSignOut = onSignOut,
+                    embeddedInBottomNav = true
+                )
+            }
+            composable(TechnicianTabRoute.Account) {
+                AccountProfileScreen(
+                    user = user,
+                    repository = repository,
+                    onSignOut = onSignOut,
+                    onEditTechnicianProfile = onEditTechnicianProfile,
+                    onManageVerification = onManageVerification
                 )
             }
         }
-        is AuthState.ProfileError -> IssueScreen(
-            title = "Profile unavailable",
-            message = authState.message,
-            onSignOut = authRepository::signOut
+    }
+}
+
+@Composable
+private fun CustomerHomeShell(
+    user: User,
+    repository: TechnicianRepository,
+    onSignOut: () -> Unit
+) {
+    val tabNavController = rememberNavController()
+    val backStackEntry by tabNavController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val tabs = remember {
+        listOf(
+            BottomNavTab(
+                route = CustomerTabRoute.Explore,
+                label = "Explore",
+                selectedIcon = Icons.Rounded.Explore,
+                unselectedIcon = Icons.Outlined.Explore
+            ),
+            BottomNavTab(
+                route = CustomerTabRoute.Account,
+                label = "Account",
+                selectedIcon = Icons.Rounded.Person,
+                unselectedIcon = Icons.Outlined.Person
+            )
         )
-        AuthState.Loading, AuthState.SignedOut -> LoadingIndicator(
-            modifier = Modifier.padding(24.dp),
-            message = "Checking your account…"
-        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            MuyaNetBottomBar(
+                tabs = tabs,
+                currentRoute = currentRoute,
+                onTabSelected = { tab -> navigateToTab(tabNavController, tab.route) }
+            )
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = tabNavController,
+            startDestination = CustomerTabRoute.Explore,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(140)) }
+        ) {
+            composable(CustomerTabRoute.Explore) {
+                TechnicianDirectoryScreen(
+                    user = user,
+                    repository = repository
+                )
+            }
+            composable(CustomerTabRoute.Account) {
+                AccountProfileScreen(
+                    user = user,
+                    repository = repository,
+                    onSignOut = onSignOut
+                )
+            }
+        }
+    }
+}
+
+private fun navigateToTab(
+    navController: NavHostController,
+    route: String
+) {
+    navController.navigate(route) {
+        popUpTo(navController.graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 
@@ -554,18 +698,26 @@ private fun IssueScreen(
     message: String,
     onSignOut: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentAlignment = Alignment.Center
     ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(message, style = MaterialTheme.typography.bodyLarge)
-        CustomButton(
-            text = "Sign out",
-            onClick = onSignOut,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            EmptyStateView(
+                icon = Icons.Rounded.LockPerson,
+                title = title,
+                message = message,
+                actionLabel = "Sign out",
+                onAction = onSignOut
+            )
+        }
     }
 }

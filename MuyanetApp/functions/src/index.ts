@@ -1,0 +1,382 @@
+import { v2 as cloudinary } from "cloudinary";
+import * as admin from "firebase-admin";
+import { defineSecret } from "firebase-functions/params";
+import { onRequest } from "firebase-functions/v2/https";
+import type { Request, Response } from "express";
+
+admin.initializeApp();
+
+const cloudinaryCloudName = defineSecret("CLOUDINARY_CLOUD_NAME");
+const cloudinaryApiKey = defineSecret("CLOUDINARY_API_KEY");
+const cloudinaryApiSecret = defineSecret("CLOUDINARY_API_SECRET");
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_VERIFICATION_DOC_BYTES = 10 * 1024 * 1024;
+const SIGNED_ACCESS_TTL_SECONDS = 300;
+
+const IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const VERIFICATION_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const SAFE_ID_REGEX = /^[A-Za-z0-9_-]{1,128}$/;
+const SAFE_FILE_ID_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
+
+type UploadPurpose = "PROFILE_PHOTO" | "PORTFOLIO_IMAGE" | "VERIFICATION_DOCUMENT";
+type UserRole = "CUSTOMER" | "TECHNICIAN" | "ADMIN";
+type AccountStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
+
+interface AuthenticatedCaller {
+  uid: string;
+  role: UserRole;
+  accountStatus: AccountStatus;
+}
+
+class HttpError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+function getCloudinaryCredentials(): {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+} {
+  const cloudName = (cloudinaryCloudName.value() || process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+  const apiKey = (cloudinaryApiKey.value() || process.env.CLOUDINARY_API_KEY || "").trim();
+  const apiSecret = (cloudinaryApiSecret.value() || process.env.CLOUDINARY_API_SECRET || "").trim();
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new HttpError(
+      500,
+      "Cloudinary backend secrets are not configured."
+    );
+  }
+
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+    secure: true,
+  });
+
+  return { cloudName, apiKey, apiSecret };
+}
+
+async function authenticateCaller(req: Request): Promise<AuthenticatedCaller> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new HttpError(401, "Missing or invalid Authorization header.");
+  }
+
+  const idToken = authHeader.slice("Bearer ".length).trim();
+  if (!idToken) {
+    throw new HttpError(401, "Missing Firebase ID token.");
+  }
+
+  let decoded: admin.auth.DecodedIdToken;
+  try {
+    decoded = await admin.auth().verifyIdToken(idToken, true);
+  } catch {
+    throw new HttpError(401, "Invalid or expired Firebase ID token.");
+  }
+
+  const userSnap = await admin.firestore().collection("users").doc(decoded.uid).get();
+  if (!userSnap.exists) {
+    throw new HttpError(403, "User profile was not found.");
+  }
+
+  const data = userSnap.data() ?? {};
+  const role = data.role as UserRole | undefined;
+  const accountStatus = data.accountStatus as AccountStatus | undefined;
+
+  if (!role || !accountStatus) {
+    throw new HttpError(403, "User role or status is invalid.");
+  }
+  if (accountStatus === "SUSPENDED" || accountStatus === "DEACTIVATED") {
+    throw new HttpError(403, "Your account is currently unavailable.");
+  }
+
+  return {
+    uid: decoded.uid,
+    role,
+    accountStatus,
+  };
+}
+
+function mimeToExtension(contentType: string): string {
+  switch (contentType) {
+    case "application/pdf":
+      return "pdf";
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    case "image/webp":
+      return "webp";
+    default:
+      throw new HttpError(400, "Unsupported content type.");
+  }
+}
+
+async function handleSignUpload(
+  caller: AuthenticatedCaller,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const { cloudName, apiKey, apiSecret } = getCloudinaryCredentials();
+
+  const purpose = body.purpose as UploadPurpose | undefined;
+  const contentType = typeof body.contentType === "string" ? body.contentType.trim().toLowerCase() : "";
+  const sizeBytes = typeof body.sizeBytes === "number" ? body.sizeBytes : -1;
+
+  if (!purpose || !["PROFILE_PHOTO", "PORTFOLIO_IMAGE", "VERIFICATION_DOCUMENT"].includes(purpose)) {
+    throw new HttpError(400, "Invalid upload purpose.");
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  let publicId: string;
+  let resourceType: "image" | "raw" = "image";
+  let deliveryType: "upload" | "private" = "upload";
+  const paramsToSign: Record<string, string | number | boolean> = {
+    timestamp,
+  };
+
+  if (purpose === "PROFILE_PHOTO") {
+    if (!IMAGE_MIME_TYPES.has(contentType)) {
+      throw new HttpError(400, "Profile photos must be JPEG, PNG, or WebP.");
+    }
+    if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_IMAGE_BYTES) {
+      throw new HttpError(400, "Profile photos must be 5 MB or smaller.");
+    }
+    publicId = `profilePhotos/${caller.uid}/profile`;
+    resourceType = "image";
+    deliveryType = "upload";
+    paramsToSign.public_id = publicId;
+    paramsToSign.type = deliveryType;
+    paramsToSign.overwrite = "true";
+    paramsToSign.invalidate = "true";
+    paramsToSign.allowed_formats = "jpg,png,webp";
+  } else if (purpose === "PORTFOLIO_IMAGE") {
+    if (caller.role !== "TECHNICIAN") {
+      throw new HttpError(403, "Only technician accounts can upload portfolio images.");
+    }
+    if (!IMAGE_MIME_TYPES.has(contentType)) {
+      throw new HttpError(400, "Portfolio images must be JPEG, PNG, or WebP.");
+    }
+    if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_IMAGE_BYTES) {
+      throw new HttpError(400, "Portfolio images must be 5 MB or smaller.");
+    }
+    const imageId = typeof body.imageId === "string" ? body.imageId.trim() : "";
+    if (!SAFE_ID_REGEX.test(imageId)) {
+      throw new HttpError(400, "Invalid portfolio imageId.");
+    }
+
+    publicId = `technicianPortfolios/${caller.uid}/${imageId}`;
+    resourceType = "image";
+    deliveryType = "upload";
+    paramsToSign.public_id = publicId;
+    paramsToSign.type = deliveryType;
+    paramsToSign.overwrite = "false";
+    paramsToSign.allowed_formats = "jpg,png,webp";
+  } else {
+    if (caller.role !== "TECHNICIAN") {
+      throw new HttpError(403, "Only technician accounts can upload verification documents.");
+    }
+    if (!VERIFICATION_MIME_TYPES.has(contentType)) {
+      throw new HttpError(400, "Verification documents must be PDF, JPEG, PNG, or WebP.");
+    }
+    if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_VERIFICATION_DOC_BYTES) {
+      throw new HttpError(400, "Verification documents must be 10 MB or smaller.");
+    }
+    const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
+    const fileId = typeof body.fileId === "string" ? body.fileId.trim() : "";
+    if (!SAFE_ID_REGEX.test(requestId) || !SAFE_FILE_ID_REGEX.test(fileId) || fileId.includes("..")) {
+      throw new HttpError(400, "Invalid verification requestId or fileId.");
+    }
+
+    const requestSnap = await admin.firestore().collection("verificationRequests").doc(requestId).get();
+    if (requestSnap.exists) {
+      throw new HttpError(409, "Verification request already exists.");
+    }
+
+    const baseId = fileId.replace(/\.(pdf|jpe?g|png|webp)$/i, "");
+    resourceType = contentType === "application/pdf" ? "raw" : "image";
+    publicId = resourceType === "raw"
+      ? `verificationDocuments/${caller.uid}/${requestId}/${baseId}.pdf`
+      : `verificationDocuments/${caller.uid}/${requestId}/${baseId}`;
+    // Private delivery type ensures verification documents are never publicly accessible via raw URL.
+    deliveryType = "private";
+    paramsToSign.public_id = publicId;
+    paramsToSign.type = deliveryType;
+    paramsToSign.overwrite = "false";
+    if (resourceType === "image") {
+      paramsToSign.allowed_formats = "jpg,png,webp";
+    }
+  }
+
+  const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret);
+
+  return {
+    cloudName,
+    apiKey,
+    timestamp,
+    signature,
+    publicId,
+    resourceType,
+    deliveryType,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`,
+    params: paramsToSign,
+  };
+}
+
+async function handleDeleteAsset(
+  caller: AuthenticatedCaller,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  getCloudinaryCredentials();
+
+  const publicId = typeof body.publicId === "string" ? body.publicId.trim() : "";
+  const resourceType = body.resourceType === "raw" ? "raw" : "image";
+  const deliveryType = body.deliveryType === "private" ? "private" : "upload";
+
+  if (!publicId || publicId.includes("..")) {
+    throw new HttpError(400, "Invalid asset publicId.");
+  }
+
+  const portfolioPrefix = `technicianPortfolios/${caller.uid}/`;
+  const verificationPrefix = `verificationDocuments/${caller.uid}/`;
+  const profileId = `profilePhotos/${caller.uid}/profile`;
+
+  let authorized = false;
+  if (publicId === profileId) {
+    authorized = true;
+  } else if (caller.role === "TECHNICIAN" && publicId.startsWith(portfolioPrefix)) {
+    const suffix = publicId.slice(portfolioPrefix.length);
+    authorized = SAFE_ID_REGEX.test(suffix);
+  } else if (caller.role === "TECHNICIAN" && publicId.startsWith(verificationPrefix)) {
+    const rest = publicId.slice(verificationPrefix.length);
+    const parts = rest.split("/");
+    if (parts.length === 2 && SAFE_ID_REGEX.test(parts[0]) && SAFE_FILE_ID_REGEX.test(parts[1])) {
+      const requestSnap = await admin.firestore().collection("verificationRequests").doc(parts[0]).get();
+      authorized = !requestSnap.exists;
+    }
+  } else if (caller.role === "ADMIN" && caller.accountStatus === "ACTIVE") {
+    authorized = true;
+  }
+
+  if (!authorized) {
+    throw new HttpError(403, "You are not authorized to delete this asset.");
+  }
+
+  const result = await cloudinary.uploader.destroy(publicId, {
+    resource_type: resourceType,
+    type: deliveryType,
+    invalidate: true,
+  });
+
+  return {
+    result: result?.result ?? "ok",
+  };
+}
+
+async function handleGetSignedVerificationUrl(
+  caller: AuthenticatedCaller,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  getCloudinaryCredentials();
+
+  const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
+  const storagePath = typeof body.storagePath === "string" ? body.storagePath.trim() : "";
+
+  if (!SAFE_ID_REGEX.test(requestId) || !storagePath || storagePath.includes("..")) {
+    throw new HttpError(400, "Invalid requestId or storagePath.");
+  }
+
+  const requestSnap = await admin.firestore().collection("verificationRequests").doc(requestId).get();
+  if (!requestSnap.exists) {
+    throw new HttpError(404, "Verification request not found.");
+  }
+
+  const requestData = requestSnap.data() ?? {};
+  const isOwner = requestData.technicianUid === caller.uid;
+  const isActiveAdmin = caller.role === "ADMIN" && caller.accountStatus === "ACTIVE";
+  if (!isOwner && !isActiveAdmin) {
+    throw new HttpError(403, "You are not authorized to access this verification document.");
+  }
+
+  const documentPaths = Array.isArray(requestData.documentPaths)
+    ? (requestData.documentPaths as unknown[])
+    : [];
+  if (!documentPaths.includes(storagePath)) {
+    throw new HttpError(404, "Document does not belong to this verification request.");
+  }
+
+  const documentMetadata = Array.isArray(requestData.documentMetadata)
+    ? (requestData.documentMetadata as Array<Record<string, unknown>>)
+    : [];
+  const docMeta = documentMetadata.find((entry) => entry.storagePath === storagePath);
+  const contentType = typeof docMeta?.contentType === "string" ? docMeta.contentType : "";
+  const isPdf = contentType === "application/pdf" || storagePath.toLowerCase().endsWith(".pdf");
+  const resourceType = isPdf ? "raw" : "image";
+  const format = isPdf ? "" : (contentType ? mimeToExtension(contentType) : "");
+  const expiresAtSeconds = Math.floor(Date.now() / 1000) + SIGNED_ACCESS_TTL_SECONDS;
+
+  const signedUrl = cloudinary.utils.private_download_url(storagePath, format, {
+    resource_type: resourceType,
+    type: "private",
+    expires_at: expiresAtSeconds,
+  });
+
+  return {
+    signedUrl,
+    expiresAtMillis: expiresAtSeconds * 1000,
+  };
+}
+
+export const cloudinaryApi = onRequest(
+  {
+    region: "us-central1",
+    secrets: [cloudinaryCloudName, cloudinaryApiKey, cloudinaryApiSecret],
+  },
+  async (req: Request, res: Response) => {
+    try {
+      if (req.method !== "POST") {
+        res.status(405).json({ error: "Method not allowed." });
+        return;
+      }
+
+      const caller = await authenticateCaller(req);
+      const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+      const path = (req.path || "/").replace(/\/+$/, "") || "/";
+
+      let payload: Record<string, unknown>;
+      if (path === "/sign-upload") {
+        payload = await handleSignUpload(caller, body);
+      } else if (path === "/delete-asset") {
+        payload = await handleDeleteAsset(caller, body);
+      } else if (path === "/signed-verification-url") {
+        payload = await handleGetSignedVerificationUrl(caller, body);
+      } else {
+        throw new HttpError(404, `Unknown route: ${path}`);
+      }
+
+      res.status(200).json(payload);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      console.error("Unhandled cloudinaryApi error:", error);
+      res.status(500).json({ error: "Internal server error." });
+    }
+  }
+);

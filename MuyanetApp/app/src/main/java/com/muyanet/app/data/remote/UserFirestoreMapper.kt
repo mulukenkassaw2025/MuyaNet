@@ -294,7 +294,7 @@ object UserFirestoreMapper {
             WorkingDaySchedule(day, start, end)
         }.takeIf { schedules ->
             schedules.distinctBy { it.dayOfWeek }.size == schedules.size &&
-                    schedules.all(WorkingDaySchedule::isValid)
+                schedules.all(WorkingDaySchedule::isValid)
         }
     }
 

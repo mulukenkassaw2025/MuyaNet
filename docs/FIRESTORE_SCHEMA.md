@@ -20,8 +20,9 @@ service bookings, appointments, or payments.
   represent timestamps.
 - Store enum values as uppercase strings matching the Kotlin enum names.
 - Use `null` or omit optional fields; do not use empty strings to mean missing.
-- Keep identity documents in private Cloud Storage objects. Firestore stores
-  their object paths, never document bytes or public download URLs.
+- Keep verification document paths (`public_id`) and metadata in Firestore,
+  never document bytes. Note: unsigned Cloudinary verification uploads do not
+  provide private access control.
 
 ## Collections
 
@@ -116,22 +117,22 @@ profile or accepted from client writes.
 
 ### `technicianProfiles/{uid}/portfolioImages/{imageId}`
 
-One metadata document per portfolio image. Store the image object at
-`technicianPortfolios/{uid}/{imageId}` in Firebase Storage.
+One metadata document per portfolio image. Store the image asset at
+`technicianPortfolios/{uid}/{imageId}` in Cloudinary via an unsigned upload preset.
 
 | Field | Firestore type | Required | Meaning |
 | --- | --- | --- | --- |
 | `imageId` | string | Yes | Same as the Firestore document ID. |
-| `storagePath` | string | Yes | Technician-owned Storage object path. |
-| `downloadUrl` | string | Yes | Firebase Storage download URL used by authenticated profile viewers. |
+| `storagePath` | string | Yes | Technician-owned Cloudinary `public_id` (`technicianPortfolios/{uid}/{imageId}`). |
+| `downloadUrl` | string | Yes | Cloudinary `secure_url` (`https://res.cloudinary.com/.../image/upload/...`) used by authenticated profile viewers. |
 | `contentType` | string enum | Yes | `image/jpeg`, `image/png`, or `image/webp`. |
 | `sizeBytes` | integer | Yes | File size, greater than zero and at most 5 MiB. |
 | `createdAt` | Timestamp | Yes | Upload time. |
 
-Only the owning technician may create or delete portfolio objects and metadata.
+Only the owning technician may create or delete portfolio metadata in Firestore.
 Authenticated users may read portfolio metadata and images through technician
-profiles. Storage and Firestore rules enforce ownership and the supported
-content types and size limit.
+profiles. The Cloudinary unsigned preset and Firestore rules enforce allowed
+Cloudinary URL format, content types, and size limits.
 
 ### `serviceCategories/{categoryId}`
 
@@ -157,16 +158,18 @@ Only the owning technician and authorized admins may access request details.
 | `requestId` | string | Yes | Same as the Firestore document ID. |
 | `technicianUid` | string | Yes | UID of the technician being verified. |
 | `verificationType` | string enum | Yes | `IDENTITY` or `PROFESSIONAL`. |
-| `documentPaths` | array of strings | Yes | Private Cloud Storage object paths for submitted evidence. |
-| `documentMetadata` | array of maps | Yes | Per-document `fileName`, `contentType`, `sizeBytes`, and `storagePath`; storage paths must match `documentPaths`. |
+| `documentPaths` | array of strings | Yes | Private Cloudinary `public_id` paths for submitted evidence. |
+| `documentMetadata` | array of maps | Yes | Per-document `fileName`, `contentType`, `sizeBytes`, and `storagePath`; paths must match `documentPaths`. |
 | `status` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
 | `submittedAt` | Timestamp | Yes | Submission time. |
 | `reviewedByUid` | string | No | Admin UID that made the decision. |
 | `reviewedAt` | Timestamp | No | Decision time. |
 | `rejectionReason` | string | No | User-facing explanation when rejected. |
 
-Store evidence under a private Storage path such as
-`verificationDocuments/{technicianUid}/{requestId}/{fileName}`. Verification
+Store evidence under a Cloudinary `public_id` such as
+`verificationDocuments/{technicianUid}/{requestId}/{fileId}`. Because MuyaNet
+uses unsigned Cloudinary uploads on the Firebase Spark plan, uploaded
+verification assets do not have private access control. Verification
 status is derived from the latest request for each verification
 type; no request means `NOT_SUBMITTED`. Technicians can create only `PENDING`
 requests and cannot update or delete submitted requests. An administrator
@@ -271,8 +274,9 @@ proposal.
   decide verification requests, moderate reviews, or resolve complaints.
 - Do not allow clients to directly write derived technician ratings or
   verification decision fields.
-- Apply matching Firebase Storage rules to portfolio and verification files.
-  Verification evidence must not be publicly readable.
+- Restrict unsigned Cloudinary upload presets by allowed formats and maximum
+  file sizes, and enforce Firestore ownership rules on metadata documents.
+  Unsigned verification uploads do not provide private access control.
 - Avoid collecting a customer's address or precise location unless a feature
   requires it. The initial product scope does not include booking a technician.
 

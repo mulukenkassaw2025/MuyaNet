@@ -25,8 +25,8 @@ data class WorkingDaySchedule(
 ) {
     val isValid: Boolean
         get() = startLocalTime.matches(WORKING_TIME_REGEX) &&
-                endLocalTime.matches(WORKING_TIME_REGEX) &&
-                startLocalTime < endLocalTime
+            endLocalTime.matches(WORKING_TIME_REGEX) &&
+            startLocalTime < endLocalTime
 }
 
 private val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
@@ -63,12 +63,12 @@ data class TechnicianProfile(
                 phoneNumber?.let {
                     it.matches(PHONE_REGEX) && it.count(Char::isDigit) in 7..20
                 } == true &&
-                        (telegramUsername?.let {
-                            it.isBlank() || it.matches(TELEGRAM_USERNAME_REGEX)
-                        } ?: true),
+                    (telegramUsername?.let {
+                        it.isBlank() || it.matches(TELEGRAM_USERNAME_REGEX)
+                    } ?: true),
                 workingHours.distinctBy { it.dayOfWeek }.size == workingHours.size &&
-                        workingHours.all(WorkingDaySchedule::isValid) &&
-                        (availabilityStatus == AvailabilityStatus.OFF_DUTY || workingHours.isNotEmpty())
+                    workingHours.all(WorkingDaySchedule::isValid) &&
+                    (availabilityStatus == AvailabilityStatus.OFF_DUTY || workingHours.isNotEmpty())
             )
             return sections.count { it } * 100 / sections.size
         }
