@@ -53,6 +53,8 @@ import kotlinx.coroutines.launch
 fun TechnicianDirectoryScreen(
     user: User,
     repository: TechnicianRepository,
+    initialCategoryId: String? = null,
+    onNavigateBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var profiles by remember(user.uid) { mutableStateOf(emptyList<TechnicianProfile>()) }
@@ -61,7 +63,9 @@ fun TechnicianDirectoryScreen(
     var loadError by remember(user.uid) { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable(user.uid) { mutableStateOf("") }
     var availabilityFilterName by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
-    var selectedCategoryId by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
+    var selectedCategoryId by rememberSaveable(user.uid, initialCategoryId) {
+        mutableStateOf(initialCategoryId)
+    }
     var selectedProfile by remember(user.uid) { mutableStateOf<TechnicianProfile?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -127,6 +131,7 @@ fun TechnicianDirectoryScreen(
     Column(modifier = modifier.fillMaxSize()) {
         MuyaNetTopBar(
             title = "Find a Technician",
+            onNavigateBack = onNavigateBack,
             subtitle = listOfNotNull(
                 user.displayName.takeIf(String::isNotBlank),
                 user.city?.takeIf(String::isNotBlank)
