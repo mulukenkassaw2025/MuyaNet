@@ -30,6 +30,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'ACTIVE';
     }
 
+    function isDiscoverableTechnician(uid) {
+      return exists(/databases/$(database)/documents/technicianProfiles/$(uid))
+        && get(/databases/$(database)/documents/technicianProfiles/$(uid)).data.isDiscoverable == true;
+    }
+
     function validWorkingDaySchedule(entry) {
       return entry is map
         && entry.keys().hasOnly(['dayOfWeek', 'startLocalTime', 'endLocalTime'])
@@ -142,7 +147,8 @@ service cloud.firestore {
         return data.keys().hasOnly([
             'uid', 'displayName', 'photoUrl', 'biography', 'serviceCategoryIds', 'skills',
             'yearsExperience', 'serviceArea', 'phoneNumber', 'telegramUsername',
-            'availabilityStatus', 'workingHours'
+            'availabilityStatus', 'workingHours', 'isDiscoverable',
+            'createdAt', 'updatedAt'
           ])
           && data.keys().hasAll([
               'uid', 'displayName', 'photoUrl', 'biography', 'serviceCategoryIds', 'skills',
@@ -179,11 +185,21 @@ service cloud.firestore {
           && data.availabilityStatus is string
           && data.availabilityStatus in ['AVAILABLE', 'BUSY', 'OFF_DUTY']
           && validWorkingHours(data.workingHours)
-          && (data.availabilityStatus == 'OFF_DUTY' || data.workingHours.size() > 0);
+          && (data.availabilityStatus == 'OFF_DUTY' || data.workingHours.size() > 0)
+          && (!('isDiscoverable' in data.keys()) || data.isDiscoverable is bool)
+          && (!('createdAt' in data.keys()) || data.createdAt is timestamp)
+          && (!('updatedAt' in data.keys()) || data.updatedAt is timestamp);
       }
 
-      allow read: if signedIn();
-      allow create, update: if isOwner(uid)
+      allow read: if isOwner(uid)
+        || isAdmin()
+        || (isActiveCustomer() && resource.data.isDiscoverable == true);
+      allow create: if isOwner(uid)
+        && !('isDiscoverable' in request.resource.data.keys())
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
+        && validTechnicianProfile();
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isDiscoverable'])
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
         && validTechnicianProfile();
       allow delete: if isAdmin();
@@ -211,7 +227,9 @@ service cloud.firestore {
           && data.createdAt is timestamp;
       }
 
-      allow read: if signedIn();
+      allow read: if isOwner(uid)
+        || isAdmin()
+        || (isActiveCustomer() && isDiscoverableTechnician(uid));
       allow create: if isTechnicianOwner(uid) && validPortfolioImage();
       allow update: if false;
       allow delete: if isTechnicianOwner(uid)
