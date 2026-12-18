@@ -180,19 +180,7 @@ fun CustomerHomeContent(
             ?.categories.orEmpty()
 
     val filteredCategories = remember(categories, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
-            categories
-        } else {
-            categories.filter { category ->
-                category.name.contains(
-                    trimmedQuery,
-                    ignoreCase = true
-                ) || category.description.orEmpty().contains(
-                    trimmedQuery,
-                    ignoreCase = true
-                )
-            }
-        }
+        filterServiceCategories(categories, trimmedQuery)
     }
 
     Scaffold(
