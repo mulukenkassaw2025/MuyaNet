@@ -20,6 +20,7 @@ import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFavorite
 import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianProfile
@@ -205,6 +206,142 @@ class TechnicianRepository(
         } catch (error: CancellationException) {
             throw error
         } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadCustomerFavoriteTechnicianUids(user: User): List<String> {
+        requireCustomerSession(user)
+        return try {
+            firestore.collection(FAVORITES_COLLECTION)
+                .whereEqualTo("customerUid", user.uid)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val favorite = document.data?.let {
+                        UserFirestoreMapper.technicianFavoriteFromFirestore(document.id, it)
+                    } ?: throw TechnicianOperationException(
+                        "A saved technician favorite is invalid."
+                    )
+                    if (favorite.customerUid != user.uid || favorite.favoriteId != document.id) {
+                        throw TechnicianOperationException(
+                            "A saved technician favorite does not match your account."
+                        )
+                    }
+                    favorite
+                }
+                .sortedByDescending(TechnicianFavorite::createdAtMillis)
+                .map(TechnicianFavorite::technicianUid)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadFavoriteTechnicianProfiles(
+        user: User,
+        technicianUids: List<String>
+    ): List<TechnicianProfile> {
+        requireCustomerSession(user)
+        val uniqueUids = technicianUids.filter(String::isNotBlank).distinct()
+        if (uniqueUids.isEmpty()) return emptyList()
+
+        return try {
+            val profilesByUid = uniqueUids.chunked(MAX_TECHNICIAN_UIDS_PER_REVIEW_QUERY)
+                .flatMap { uidBatch ->
+                    firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                        .whereEqualTo(DIRECTORY_ELIGIBLE_FIELD, true)
+                        .whereIn("uid", uidBatch)
+                        .get()
+                        .await()
+                        .documents
+                        .mapNotNull { document ->
+                            val profile = document.data
+                                ?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                                ?: return@mapNotNull null
+                            if (profile.uid != document.id ||
+                                profile.uid !in uidBatch ||
+                                !profile.isComplete
+                            ) {
+                                throw TechnicianOperationException(
+                                    "A saved technician profile is invalid."
+                                )
+                            }
+                            profile
+                        }
+                }
+                .associateBy(TechnicianProfile::uid)
+            uniqueUids.mapNotNull(profilesByUid::get)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun addTechnicianFavorite(user: User, technicianUid: String) {
+        requireCustomerSession(user)
+        if (technicianUid.isBlank() || technicianUid == user.uid) {
+            throw TechnicianOperationException("Choose a valid technician profile to save.")
+        }
+
+        val favorite = TechnicianFavorite(
+            customerUid = user.uid,
+            technicianUid = technicianUid,
+            createdAtMillis = System.currentTimeMillis()
+        )
+        val reference = firestore.collection(FAVORITES_COLLECTION).document(favorite.favoriteId)
+        try {
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(reference)
+                if (snapshot.exists()) {
+                    val savedFavorite = snapshot.data?.let {
+                        UserFirestoreMapper.technicianFavoriteFromFirestore(snapshot.id, it)
+                    } ?: throw TechnicianOperationException(
+                        "The saved technician favorite is invalid."
+                    )
+                    if (savedFavorite.customerUid != user.uid ||
+                        savedFavorite.technicianUid != technicianUid
+                    ) {
+                        throw TechnicianOperationException(
+                            "The saved technician favorite does not match your account."
+                        )
+                    }
+                } else {
+                    val data = UserFirestoreMapper.toFirestoreMap(favorite).toMutableMap().apply {
+                        put("createdAt", FieldValue.serverTimestamp())
+                    }
+                    transaction.set(reference, data)
+                }
+            }.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun removeTechnicianFavorite(user: User, technicianUid: String) {
+        requireCustomerSession(user)
+        if (technicianUid.isBlank() || technicianUid == user.uid) {
+            throw TechnicianOperationException("Choose a valid technician favorite to remove.")
+        }
+        try {
+            firestore.collection(FAVORITES_COLLECTION)
+                .document(technicianFavoriteDocumentId(user.uid, technicianUid))
+                .delete()
+                .await()
+        } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
@@ -963,7 +1100,9 @@ class TechnicianRepository(
     private fun requireCustomerSession(user: User) {
         requireAuthenticatedSession(user)
         if (user.role != UserRole.CUSTOMER || user.accountStatus != AccountStatus.ACTIVE) {
-            throw TechnicianOperationException("Sign in with an active customer account to review.")
+            throw TechnicianOperationException(
+                "Sign in with an active customer account to continue."
+            )
         }
     }
 
@@ -977,6 +1116,13 @@ class TechnicianRepository(
     private fun customerReviewReference(customerUid: String, technicianUid: String) =
         firestore.collection(REVIEWS_COLLECTION)
             .document(customerReviewDocumentId(customerUid, technicianUid))
+
+    private fun technicianFavoriteDocumentId(customerUid: String, technicianUid: String): String {
+        if (customerUid.isBlank() || technicianUid.isBlank() || customerUid == technicianUid) {
+            throw TechnicianOperationException("The customer or technician account is invalid.")
+        }
+        return "${customerUid}_$technicianUid"
+    }
 
     private fun customerReviewDocumentId(customerUid: String, technicianUid: String): String {
         if (customerUid.isBlank() || technicianUid.isBlank()) {
@@ -1009,6 +1155,7 @@ class TechnicianRepository(
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
         const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
         const val REVIEWS_COLLECTION = "reviews"
+        const val FAVORITES_COLLECTION = "favorites"
         const val PORTFOLIO_STORAGE_PATH = "technicianPortfolios"
         const val PORTFOLIO_IMAGES_COLLECTION = "portfolioImages"
         const val VERIFICATION_REQUESTS_COLLECTION = "verificationRequests"

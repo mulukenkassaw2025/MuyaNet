@@ -23,8 +23,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
@@ -35,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -86,7 +89,10 @@ fun TechnicianCard(
     categoriesById: Map<String, ServiceCategory>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    feedback: TechnicianFeedback? = null
+    feedback: TechnicianFeedback? = null,
+    isFavorite: Boolean = false,
+    isFavoriteUpdating: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val categoryNames = profile.serviceCategoryIds.map { id ->
         categoriesById[id]?.name ?: id
@@ -259,6 +265,13 @@ fun TechnicianCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            onToggleFavorite?.let {
+                FavoriteActionButton(
+                    isFavorite = isFavorite,
+                    isUpdating = isFavoriteUpdating,
+                    onClick = it
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -279,6 +292,43 @@ fun TechnicianCard(
     }
 }
 
+@Composable
+private fun FavoriteActionButton(
+    isFavorite: Boolean,
+    isUpdating: Boolean,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = !isUpdating
+    ) {
+        if (isUpdating) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = if (isFavorite) {
+                    Icons.Rounded.Favorite
+                } else {
+                    Icons.Outlined.FavoriteBorder
+                },
+                contentDescription = if (isFavorite) {
+                    "Remove from favorites"
+                } else {
+                    "Add to favorites"
+                },
+                tint = if (isFavorite) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TechnicianDetailBottomSheet(
@@ -288,7 +338,10 @@ fun TechnicianDetailBottomSheet(
     repository: TechnicianRepository,
     onDismiss: () -> Unit,
     feedback: TechnicianFeedback? = null,
-    onFeedbackChanged: ((TechnicianFeedback) -> Unit)? = null
+    onFeedbackChanged: ((TechnicianFeedback) -> Unit)? = null,
+    isFavorite: Boolean = false,
+    isFavoriteUpdating: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -429,6 +482,13 @@ fun TechnicianDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                onToggleFavorite?.let {
+                    FavoriteActionButton(
+                        isFavorite = isFavorite,
+                        isUpdating = isFavoriteUpdating,
+                        onClick = it
+                    )
                 }
             }
 

@@ -61,6 +61,11 @@ fun TechnicianDirectoryScreen(
     repository: TechnicianRepository,
     initialCategoryId: String? = null,
     onNavigateBack: (() -> Unit)? = null,
+    favoriteTechnicianUids: Set<String> = emptySet(),
+    isFavoritesLoading: Boolean = false,
+    favoriteUpdatingUids: Set<String> = emptySet(),
+    favoriteError: String? = null,
+    onToggleFavorite: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var profiles by remember(user.uid) { mutableStateOf(emptyList<TechnicianProfile>()) }
@@ -236,6 +241,11 @@ fun TechnicianDirectoryScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            favoriteError?.let { message ->
+                item(key = "favorite_error") {
+                    FeedbackMessage(message = message, type = FeedbackType.ERROR)
+                }
+            }
             item(key = "search") {
                 CustomTextField(
                     value = searchQuery,
@@ -422,6 +432,10 @@ fun TechnicianDirectoryScreen(
                             profile = profile,
                             categoriesById = categoriesById,
                             feedback = feedbackByTechnician[profile.uid],
+                            isFavorite = profile.uid in favoriteTechnicianUids,
+                            isFavoriteUpdating = isFavoritesLoading ||
+                                profile.uid in favoriteUpdatingUids,
+                            onToggleFavorite = { onToggleFavorite(profile.uid) },
                             onClick = { selectedProfile = profile }
                         )
                     }
@@ -464,6 +478,10 @@ fun TechnicianDirectoryScreen(
             onFeedbackChanged = { updatedFeedback ->
                 feedbackByTechnician = feedbackByTechnician + (profile.uid to updatedFeedback)
             },
+            isFavorite = profile.uid in favoriteTechnicianUids,
+            isFavoriteUpdating = isFavoritesLoading ||
+                profile.uid in favoriteUpdatingUids,
+            onToggleFavorite = { onToggleFavorite(profile.uid) },
             onDismiss = { selectedProfile = null }
         )
     }
