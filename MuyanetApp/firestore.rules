@@ -272,6 +272,32 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /favorites/{favoriteId} {
+      function validFavorite(data, customerUid, technicianUid) {
+        return data.keys().hasOnly(['customerUid', 'technicianUid', 'createdAt'])
+          && data.keys().hasAll(['customerUid', 'technicianUid', 'createdAt'])
+          && data.customerUid == customerUid
+          && data.technicianUid == technicianUid
+          && data.customerUid + '_' + data.technicianUid == favoriteId
+          && data.createdAt is timestamp;
+      }
+
+      allow read: if isAdmin()
+        || (isActiveCustomer() && resource.data.customerUid == request.auth.uid);
+      allow create: if isActiveCustomer()
+        && validFavorite(
+          request.resource.data,
+          request.auth.uid,
+          request.resource.data.technicianUid
+        )
+        && request.resource.data.createdAt == request.time
+        && isDiscoverableTechnician(request.resource.data.technicianUid);
+      allow update: if false;
+      allow delete: if isActiveCustomer()
+        && resource.data.customerUid == request.auth.uid
+        && resource.data.customerUid + '_' + resource.data.technicianUid == favoriteId;
+    }
+
     match /reviews/{reviewId} {
       function validReview(data, customerUid, technicianUid) {
         return data.keys().hasOnly([

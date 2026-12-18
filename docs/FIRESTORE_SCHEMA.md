@@ -116,6 +116,22 @@ The technician dashboard derives its average rating and review count from
 approved `reviews`. These aggregate values are not stored in the technician
 profile or accepted from client writes.
 
+### `favorites/{customerUid}_{technicianUid}`
+
+One deterministic document per customer-technician pair prevents duplicate
+favorites.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `customerUid` | string | Yes | UID of the active customer who saved the technician. |
+| `technicianUid` | string | Yes | UID of the discoverable technician. |
+| `createdAt` | Timestamp | Yes | Time the favorite was created. |
+
+Customers may read and delete only their own favorites. Creating duplicates is
+idempotent; favorite records cannot be updated. Customer favorites list the
+saved technician UIDs and fetch profiles only while those technicians remain
+discoverable.
+
 ### `technicianProfiles/{uid}/portfolioImages/{imageId}`
 
 One metadata document per portfolio image. Store the image asset at
@@ -318,5 +334,6 @@ Functions maintain the server-managed discovery flag; the customer directory
 pages discoverable profiles and derives displayed ratings from approved
 reviews. Customer reviews use deterministic customer-technician IDs; edits
 return them to moderation, and active admins moderate them from the account
-screen. Other proposed collections and fields in this document may not yet be
-implemented.
+screen. Customers save technicians in deterministic `favorites` documents,
+which are shared across Explore and the Favorites tab. Other proposed
+collections and fields in this document may not yet be implemented.

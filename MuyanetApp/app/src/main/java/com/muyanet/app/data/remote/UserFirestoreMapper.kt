@@ -11,6 +11,7 @@ import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianReview
+import com.muyanet.app.data.model.TechnicianFavorite
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianVerificationRequest
@@ -162,6 +163,31 @@ object UserFirestoreMapper {
             downloadUrl = downloadUrl,
             contentType = contentType,
             sizeBytes = sizeBytes,
+            createdAtMillis = createdAtMillis
+        )
+    }
+
+    fun toFirestoreMap(favorite: TechnicianFavorite): Map<String, Any?> = mapOf(
+        "customerUid" to favorite.customerUid,
+        "technicianUid" to favorite.technicianUid,
+        "createdAt" to favorite.createdAtMillis.toTimestamp()
+    )
+
+    fun technicianFavoriteFromFirestore(
+        favoriteId: String,
+        data: Map<String, Any?>
+    ): TechnicianFavorite? {
+        val customerUid = (data["customerUid"] as? String)?.takeIf(String::isNotBlank)
+            ?: return null
+        val technicianUid = (data["technicianUid"] as? String)?.takeIf(String::isNotBlank)
+            ?: return null
+        if (favoriteId != "${customerUid}_$technicianUid" || customerUid == technicianUid) {
+            return null
+        }
+        val createdAtMillis = data["createdAt"].toEpochMillis() ?: return null
+        return TechnicianFavorite(
+            customerUid = customerUid,
+            technicianUid = technicianUid,
             createdAtMillis = createdAtMillis
         )
     }

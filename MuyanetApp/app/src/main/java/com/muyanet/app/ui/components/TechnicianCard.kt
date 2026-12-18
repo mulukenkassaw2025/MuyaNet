@@ -23,8 +23,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
@@ -35,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -86,7 +89,10 @@ fun TechnicianCard(
     categoriesById: Map<String, ServiceCategory>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    feedback: TechnicianFeedback? = null
+    feedback: TechnicianFeedback? = null,
+    isFavorite: Boolean = false,
+    isFavoriteUpdating: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val categoryNames = profile.serviceCategoryIds.map { id ->
         categoriesById[id]?.name ?: id
@@ -259,6 +265,13 @@ fun TechnicianCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            onToggleFavorite?.let {
+                FavoriteActionButton(
+                    isFavorite = isFavorite,
+                    isUpdating = isFavoriteUpdating,
+                    onClick = it
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -279,6 +292,43 @@ fun TechnicianCard(
     }
 }
 
+@Composable
+private fun FavoriteActionButton(
+    isFavorite: Boolean,
+    isUpdating: Boolean,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = !isUpdating
+    ) {
+        if (isUpdating) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = if (isFavorite) {
+                    Icons.Rounded.Favorite
+                } else {
+                    Icons.Outlined.FavoriteBorder
+                },
+                contentDescription = if (isFavorite) {
+                    "Remove from favorites"
+                } else {
+                    "Add to favorites"
+                },
+                tint = if (isFavorite) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TechnicianDetailBottomSheet(
@@ -288,11 +338,15 @@ fun TechnicianDetailBottomSheet(
     repository: TechnicianRepository,
     onDismiss: () -> Unit,
     feedback: TechnicianFeedback? = null,
-    onFeedbackChanged: ((TechnicianFeedback) -> Unit)? = null
+    onFeedbackChanged: ((TechnicianFeedback) -> Unit)? = null,
+    isFavorite: Boolean = false,
+    isFavoriteUpdating: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val technicianName = profile.displayName?.takeIf(String::isNotBlank) ?: "Technician"
 
     var portfolioImages by remember(profile.uid) {
         mutableStateOf(emptyList<TechnicianPortfolioImage>())
@@ -382,7 +436,7 @@ fun TechnicianDetailBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 UserAvatar(
-                    displayName = profile.displayName,
+                    displayName = technicianName,
                     photoUrl = profile.photoUrl,
                     size = 68.dp,
                     statusDotColor = profile.availabilityStatus.dotColor()
@@ -392,7 +446,7 @@ fun TechnicianDetailBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = profile.displayName.orEmpty(),
+                        text = technicianName,
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Row(
@@ -409,7 +463,11 @@ fun TechnicianDetailBottomSheet(
                                 tone = BadgeTone.INFO,
                                 showDot = false
                             )
-                        }
+                        } ?: StatusBadge(
+                            text = "Experience not listed",
+                            tone = BadgeTone.NEUTRAL,
+                            showDot = false
+                        )
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -430,46 +488,64 @@ fun TechnicianDetailBottomSheet(
                         )
                     }
                 }
+                onToggleFavorite?.let {
+                    FavoriteActionButton(
+                        isFavorite = isFavorite,
+                        isUpdating = isFavoriteUpdating,
+                        onClick = it
+                    )
+                }
             }
 
             // Quick contact actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                profile.phoneNumber?.takeIf(String::isNotBlank)?.let { phone ->
-                    CustomButton(
-                        text = "Call",
-                        onClick = {
-                            try {
-                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {
-                                actionFeedback = "No phone dialer app is available on this device."
-                            }
-                        },
-                        leadingIcon = Icons.Rounded.Call,
-                        modifier = Modifier.weight(1f)
-                    )
+            val phone = profile.phoneNumber?.takeIf(String::isNotBlank)
+            val telegram = profile.telegramUsername?.takeIf(String::isNotBlank)
+            if (phone != null || telegram != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    phone?.let {
+                        CustomButton(
+                            text = "Call",
+                            onClick = {
+                                try {
+                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$it"))
+                                    context.startActivity(intent)
+                                } catch (_: ActivityNotFoundException) {
+                                    actionFeedback =
+                                        "No phone dialer app is available on this device."
+                                }
+                            },
+                            leadingIcon = Icons.Rounded.Call,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    telegram?.let {
+                        CustomTonalButton(
+                            text = "Telegram",
+                            onClick = {
+                                try {
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://t.me/$it")
+                                    )
+                                    context.startActivity(intent)
+                                } catch (_: ActivityNotFoundException) {
+                                    actionFeedback = "Could not open Telegram link (@$it)."
+                                }
+                            },
+                            leadingIcon = Icons.AutoMirrored.Rounded.Send,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
-                profile.telegramUsername?.takeIf(String::isNotBlank)?.let { username ->
-                    CustomTonalButton(
-                        text = "Telegram",
-                        onClick = {
-                            try {
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://t.me/$username")
-                                )
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {
-                                actionFeedback = "Could not open Telegram link (@$username)."
-                            }
-                        },
-                        leadingIcon = Icons.AutoMirrored.Rounded.Send,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            } else {
+                Text(
+                    text = "No contact information is listed yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             actionFeedback?.let {
@@ -491,80 +567,103 @@ fun TechnicianDetailBottomSheet(
                         profile.serviceArea?.city?.takeIf(String::isNotBlank),
                         profile.serviceArea?.kebele?.takeIf(String::isNotBlank)
                     ).joinToString(", ")
-                    if (area.isNotBlank()) {
-                        InfoRow(
-                            icon = Icons.Rounded.LocationOn,
-                            label = "Service area",
-                            value = area
-                        )
-                    }
-                    profile.phoneNumber?.takeIf(String::isNotBlank)?.let { phone ->
+                    InfoRow(
+                        icon = Icons.Rounded.LocationOn,
+                        label = "Service area",
+                        value = area.ifBlank { "Location not provided" }
+                    )
+                    phone?.let {
                         InfoRow(
                             icon = Icons.Rounded.Call,
                             label = "Phone number",
-                            value = phone
+                            value = it
                         )
                     }
-                    profile.telegramUsername?.takeIf(String::isNotBlank)?.let { telegram ->
+                    telegram?.let {
                         InfoRow(
                             icon = Icons.AutoMirrored.Rounded.Send,
                             label = "Telegram",
-                            value = "@$telegram"
+                            value = "@$it"
                         )
                     }
                 }
             }
 
             // About
-            profile.biography?.takeIf(String::isNotBlank)?.let { bio ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "About",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = bio,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "About",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = profile.biography?.takeIf(String::isNotBlank)
+                        ?: "Professional description not provided yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // Services & Skills
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Services & skills",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    profile.serviceCategoryIds.forEach { id ->
-                        val name = categoriesById[id]?.name ?: id
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                Text(text = "Services", style = MaterialTheme.typography.titleMedium)
+                if (profile.serviceCategoryIds.isEmpty()) {
+                    Text(
+                        text = "No service categories listed yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        profile.serviceCategoryIds.forEach { id ->
+                            val name = categoriesById[id]?.name ?: id
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 6.dp
+                                    )
+                                )
+                            }
                         }
                     }
-                    profile.skills.forEach { skill ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = skill,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                }
+
+                Text(text = "Skills", style = MaterialTheme.typography.titleMedium)
+                if (profile.skills.isEmpty()) {
+                    Text(
+                        text = "No skills listed yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        profile.skills.forEach { skill ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = skill,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 6.dp
+                                    )
+                                )
+                            }
                         }
                     }
                 }

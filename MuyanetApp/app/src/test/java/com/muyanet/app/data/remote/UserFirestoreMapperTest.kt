@@ -6,6 +6,7 @@ import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFavorite
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianVerificationRequest
@@ -94,6 +95,32 @@ class UserFirestoreMapperTest {
         assertEquals(
             image,
             UserFirestoreMapper.portfolioImageFromFirestore(firestoreMap)
+        )
+    }
+
+    @Test
+    fun technicianFavoriteUsesDeterministicCustomerTechnicianId() {
+        val favorite = TechnicianFavorite(
+            customerUid = "customer-123",
+            technicianUid = "technician-456",
+            createdAtMillis = 1_700_000_000_123
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(favorite)
+
+        assertTrue(firestoreMap["createdAt"] is Timestamp)
+        assertEquals(
+            favorite,
+            UserFirestoreMapper.technicianFavoriteFromFirestore(
+                favorite.favoriteId,
+                firestoreMap
+            )
+        )
+        assertNull(
+            UserFirestoreMapper.technicianFavoriteFromFirestore(
+                "another-customer_technician-456",
+                firestoreMap
+            )
         )
     }
 
