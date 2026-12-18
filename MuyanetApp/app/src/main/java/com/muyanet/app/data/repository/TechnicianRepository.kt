@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AvailabilityStatus
+import com.muyanet.app.data.model.CustomerAccountDetails
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
@@ -66,6 +67,36 @@ class TechnicianRepository(
 ) {
     fun authenticatedEmail(user: User): String? =
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
+
+    suspend fun updateCustomerAccountDetails(
+        user: User,
+        details: CustomerAccountDetails
+    ) {
+        requireCustomerSession(user)
+        val normalizedDetails = details.normalized()
+        normalizedDetails.validationError()?.let { message ->
+            throw TechnicianOperationException(message)
+        }
+
+        try {
+            firestore.collection(USERS_COLLECTION)
+                .document(user.uid)
+                .update(
+                    mapOf(
+                        "displayName" to normalizedDetails.displayName,
+                        "phoneNumber" to normalizedDetails.phoneNumber,
+                        "city" to normalizedDetails.city,
+                        "address" to normalizedDetails.address,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
 
     suspend fun loadServiceCategories(user: User): List<ServiceCategory> {
         requireAuthenticatedSession(user)

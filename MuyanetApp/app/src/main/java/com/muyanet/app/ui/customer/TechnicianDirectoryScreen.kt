@@ -160,51 +160,29 @@ fun TechnicianDirectoryScreen(
 
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
     val query = searchQuery.trim()
-    val city = cityFilter.trim()
-    val kebele = kebeleFilter.trim()
     val visibleProfiles = remember(
         profiles,
         categoriesById,
         availabilityFilter,
         selectedCategoryId,
-        query,
-        city,
-        kebele
+        searchQuery,
+        cityFilter,
+        kebeleFilter
     ) {
-        profiles.filter { profile ->
-            val matchesAvailability =
-                availabilityFilter == null || profile.availabilityStatus == availabilityFilter
-            val matchesCategory =
-                selectedCategoryId == null || selectedCategoryId in profile.serviceCategoryIds
-            val matchesCity = city.isEmpty() ||
-                profile.serviceArea?.city.orEmpty().contains(city, ignoreCase = true)
-            val matchesKebele = kebele.isEmpty() ||
-                profile.serviceArea?.kebele.orEmpty().contains(kebele, ignoreCase = true)
-            val searchableText = buildString {
-                append(profile.displayName.orEmpty())
-                append(' ')
-                append(profile.biography.orEmpty())
-                append(' ')
-                append(profile.serviceArea?.city.orEmpty())
-                append(' ')
-                append(profile.serviceArea?.kebele.orEmpty())
-                profile.serviceCategoryIds.forEach { categoryId ->
-                    append(' ')
-                    append(categoriesById[categoryId]?.name ?: categoryId)
-                }
-                profile.skills.forEach { skill ->
-                    append(' ')
-                    append(skill)
-                }
-            }
-            matchesAvailability && matchesCategory && matchesCity && matchesKebele &&
-                (query.isEmpty() || searchableText.contains(query, ignoreCase = true))
-        }
+        filterTechnicianProfiles(
+            profiles = profiles,
+            categoriesById = categoriesById,
+            availability = availabilityFilter,
+            categoryId = selectedCategoryId,
+            searchQuery = searchQuery,
+            cityFilter = cityFilter,
+            kebeleFilter = kebeleFilter
+        )
     }
 
     val hasActiveFilters = query.isNotEmpty() ||
-        city.isNotEmpty() ||
-        kebele.isNotEmpty() ||
+        cityFilter.isNotBlank() ||
+        kebeleFilter.isNotBlank() ||
         availabilityFilter != null ||
         selectedCategoryId != null
     val clearFilters: () -> Unit = {
