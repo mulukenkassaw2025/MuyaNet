@@ -206,33 +206,56 @@ fun AccountProfileScreen(
                 subtitle = "Information registered on your MuyaNet account"
             )
             MuyaNetCard {
-                email?.takeIf(String::isNotBlank)?.let {
+                if (user.role == UserRole.CUSTOMER) {
                     InfoRow(
                         icon = Icons.Rounded.Email,
                         label = "Email address",
-                        value = it
+                        value = email?.takeIf(String::isNotBlank) ?: "Not available"
                     )
-                }
-                user.phoneNumber?.takeIf(String::isNotBlank)?.let {
                     InfoRow(
                         icon = Icons.Rounded.Phone,
                         label = "Phone number",
-                        value = it
+                        value = user.phoneNumber?.takeIf(String::isNotBlank) ?: "Not provided"
                     )
-                }
-                user.city?.takeIf(String::isNotBlank)?.let {
                     InfoRow(
                         icon = Icons.Rounded.LocationCity,
                         label = "City",
-                        value = it
+                        value = user.city?.takeIf(String::isNotBlank) ?: "Not provided"
                     )
-                }
-                user.address?.takeIf(String::isNotBlank)?.let {
                     InfoRow(
                         icon = Icons.Rounded.Home,
-                        label = if (user.role == UserRole.TECHNICIAN) "Service address" else "Home address",
-                        value = it
+                        label = "Home address",
+                        value = user.address?.takeIf(String::isNotBlank) ?: "Not provided"
                     )
+                } else {
+                    email?.takeIf(String::isNotBlank)?.let {
+                        InfoRow(
+                            icon = Icons.Rounded.Email,
+                            label = "Email address",
+                            value = it
+                        )
+                    }
+                    user.phoneNumber?.takeIf(String::isNotBlank)?.let {
+                        InfoRow(
+                            icon = Icons.Rounded.Phone,
+                            label = "Phone number",
+                            value = it
+                        )
+                    }
+                    user.city?.takeIf(String::isNotBlank)?.let {
+                        InfoRow(
+                            icon = Icons.Rounded.LocationCity,
+                            label = "City",
+                            value = it
+                        )
+                    }
+                    user.address?.takeIf(String::isNotBlank)?.let {
+                        InfoRow(
+                            icon = Icons.Rounded.Home,
+                            label = if (user.role == UserRole.TECHNICIAN) "Service address" else "Home address",
+                            value = it
+                        )
+                    }
                 }
                 InfoRow(
                     icon = Icons.Rounded.Badge,
