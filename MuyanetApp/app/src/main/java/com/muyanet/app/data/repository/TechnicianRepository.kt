@@ -4,12 +4,15 @@ import android.net.Uri
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
+import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
 import com.muyanet.app.data.model.ReviewModerationStatus
@@ -20,6 +23,7 @@ import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianReview
 import com.muyanet.app.data.model.TechnicianVerificationRequest
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -201,6 +205,203 @@ class TechnicianRepository(
         } catch (error: CancellationException) {
             throw error
         } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadCustomerReview(user: User, technicianUid: String): TechnicianReview? {
+        requireCustomerSession(user)
+        val reference = customerReviewReference(user.uid, technicianUid)
+        return try {
+            val snapshot = reference.get().await()
+            if (!snapshot.exists()) return null
+            val review = snapshot.data?.let {
+                UserFirestoreMapper.customerReviewFromFirestore(snapshot.id, it)
+            } ?: throw TechnicianOperationException("Your saved review is invalid.")
+            if (review.reviewId != snapshot.id ||
+                review.customerUid != user.uid ||
+                review.technicianUid != technicianUid
+            ) {
+                throw TechnicianOperationException("Your saved review does not match this profile.")
+            }
+            review
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun saveCustomerReview(
+        user: User,
+        technicianUid: String,
+        rating: Int,
+        comment: String?,
+        customerAttestedService: Boolean
+    ): TechnicianReview {
+        requireCustomerSession(user)
+        if (technicianUid.isBlank() || technicianUid == user.uid) {
+            throw TechnicianOperationException("Choose a valid technician profile to review.")
+        }
+        if (rating !in 1..5) {
+            throw TechnicianOperationException("Choose a rating from 1 to 5 stars.")
+        }
+        if (!customerAttestedService) {
+            throw TechnicianOperationException("Confirm that you received service before submitting.")
+        }
+        val cleanedComment = comment?.trim()?.takeIf(String::isNotEmpty)
+        if (cleanedComment != null && cleanedComment.length > MAX_REVIEW_COMMENT_LENGTH) {
+            throw TechnicianOperationException(
+                "Feedback must be $MAX_REVIEW_COMMENT_LENGTH characters or fewer."
+            )
+        }
+
+        val reference = customerReviewReference(user.uid, technicianUid)
+        return try {
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(reference)
+                val now = System.currentTimeMillis()
+                if (snapshot.exists()) {
+                    val existing = snapshot.data?.let {
+                        UserFirestoreMapper.customerReviewFromFirestore(snapshot.id, it)
+                    } ?: throw TechnicianOperationException("Your saved review is invalid.")
+                    if (existing.customerUid != user.uid ||
+                        existing.technicianUid != technicianUid ||
+                        existing.reviewId != snapshot.id
+                    ) {
+                        throw TechnicianOperationException(
+                            "Your saved review does not match this profile."
+                        )
+                    }
+                    transaction.update(
+                        reference,
+                        mapOf(
+                            "customerAttestedService" to true,
+                            "rating" to rating,
+                            "comment" to cleanedComment,
+                            "moderationStatus" to ReviewModerationStatus.PENDING.name,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    existing.copy(
+                        customerAttestedService = true,
+                        rating = rating,
+                        comment = cleanedComment,
+                        moderationStatus = ReviewModerationStatus.PENDING,
+                        updatedAtMillis = now
+                    )
+                } else {
+                    val review = TechnicianReview(
+                        reviewId = reference.id,
+                        customerUid = user.uid,
+                        technicianUid = technicianUid,
+                        customerAttestedService = true,
+                        rating = rating,
+                        comment = cleanedComment,
+                        moderationStatus = ReviewModerationStatus.PENDING,
+                        createdAtMillis = now,
+                        updatedAtMillis = now
+                    )
+                    val data = UserFirestoreMapper.toFirestoreMap(review).toMutableMap().apply {
+                        put("createdAt", FieldValue.serverTimestamp())
+                        put("updatedAt", FieldValue.serverTimestamp())
+                    }
+                    transaction.set(reference, data)
+                    review
+                }
+            }.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun deleteCustomerReview(user: User, review: TechnicianReview) {
+        requireCustomerSession(user)
+        if (review.customerUid != user.uid ||
+            review.reviewId != customerReviewDocumentId(user.uid, review.technicianUid)
+        ) {
+            throw TechnicianOperationException("You can only delete your own review.")
+        }
+        try {
+            customerReviewReference(user.uid, review.technicianUid).delete().await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadPendingReviews(user: User): List<TechnicianReview> {
+        requireAdminSession(user)
+        return try {
+            firestore.collection(REVIEWS_COLLECTION)
+                .whereEqualTo("moderationStatus", ReviewModerationStatus.PENDING.name)
+                .limit(MAX_PENDING_REVIEWS.toLong())
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val review = document.data?.let {
+                        UserFirestoreMapper.customerReviewFromFirestore(document.id, it)
+                    } ?: throw TechnicianOperationException(
+                        "A pending customer review is invalid."
+                    )
+                    if (review.reviewId != document.id ||
+                        review.moderationStatus != ReviewModerationStatus.PENDING
+                    ) {
+                        throw TechnicianOperationException(
+                            "A pending customer review does not match the moderation queue."
+                        )
+                    }
+                    review
+                }
+                .sortedBy(TechnicianReview::createdAtMillis)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun moderateCustomerReview(
+        user: User,
+        review: TechnicianReview,
+        decision: ReviewModerationStatus
+    ) {
+        requireAdminSession(user)
+        if (decision !in setOf(ReviewModerationStatus.APPROVED, ReviewModerationStatus.REJECTED)) {
+            throw TechnicianOperationException("Choose approve or reject for this review.")
+        }
+        if (review.reviewId != customerReviewDocumentId(
+                review.customerUid,
+                review.technicianUid
+            )
+        ) {
+            throw TechnicianOperationException("The selected review is invalid.")
+        }
+        try {
+            firestore.collection(REVIEWS_COLLECTION)
+                .document(review.reviewId)
+                .update(
+                    mapOf(
+                        "moderationStatus" to decision.name,
+                        "reviewedByUid" to user.uid,
+                        "reviewedAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+        } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
@@ -759,6 +960,31 @@ class TechnicianRepository(
         }
     }
 
+    private fun requireCustomerSession(user: User) {
+        requireAuthenticatedSession(user)
+        if (user.role != UserRole.CUSTOMER || user.accountStatus != AccountStatus.ACTIVE) {
+            throw TechnicianOperationException("Sign in with an active customer account to review.")
+        }
+    }
+
+    private fun requireAdminSession(user: User) {
+        requireAuthenticatedSession(user)
+        if (user.role != UserRole.ADMIN || user.accountStatus != AccountStatus.ACTIVE) {
+            throw TechnicianOperationException("An active administrator account is required.")
+        }
+    }
+
+    private fun customerReviewReference(customerUid: String, technicianUid: String) =
+        firestore.collection(REVIEWS_COLLECTION)
+            .document(customerReviewDocumentId(customerUid, technicianUid))
+
+    private fun customerReviewDocumentId(customerUid: String, technicianUid: String): String {
+        if (customerUid.isBlank() || technicianUid.isBlank()) {
+            throw TechnicianOperationException("The customer or technician account is invalid.")
+        }
+        return "${customerUid}_$technicianUid"
+    }
+
     private fun requireAuthenticatedSession(user: User) {
         if (auth.currentUser?.uid != user.uid) {
             throw TechnicianOperationException("Sign in with this account to continue.")
@@ -773,7 +999,7 @@ class TechnicianRepository(
                 "Firestore denied this request. Check the deployed Firestore rules."
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
                 "Your session expired. Sign in again to continue."
-            else -> "Firestore could not complete this profile request (${code.name}). Please try again."
+            else -> "Firestore could not complete this request (${code.name}). Please try again."
         }
         else -> "Something went wrong while completing the technician operation. Please try again."
     }
@@ -790,6 +1016,7 @@ class TechnicianRepository(
         const val DIRECTORY_PAGE_SIZE = 24
         const val MAX_DIRECTORY_PAGE_SIZE = 50
         const val MAX_TECHNICIAN_UIDS_PER_REVIEW_QUERY = 30
+        const val MAX_PENDING_REVIEWS = 50
         const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20
