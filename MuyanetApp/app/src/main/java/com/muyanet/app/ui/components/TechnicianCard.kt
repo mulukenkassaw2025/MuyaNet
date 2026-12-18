@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.WorkHistory
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -36,8 +37,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,18 +59,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.AvailabilityStatus
+import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianProfile
+import com.muyanet.app.data.model.TechnicianReview
 import com.muyanet.app.data.model.User
+import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.theme.StatusNeutral
 import com.muyanet.app.ui.theme.StatusSuccess
 import com.muyanet.app.ui.theme.StatusWarning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -278,7 +287,8 @@ fun TechnicianDetailBottomSheet(
     categoriesById: Map<String, ServiceCategory>,
     repository: TechnicianRepository,
     onDismiss: () -> Unit,
-    feedback: TechnicianFeedback? = null
+    feedback: TechnicianFeedback? = null,
+    onFeedbackChanged: ((TechnicianFeedback) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -291,6 +301,21 @@ fun TechnicianDetailBottomSheet(
     var portfolioError by remember(profile.uid) { mutableStateOf<String?>(null) }
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
+    var approvedReviews by remember(profile.uid) {
+        mutableStateOf(feedback?.approvedReviews.orEmpty())
+    }
+    var ownReview by remember(user.uid, profile.uid) { mutableStateOf<TechnicianReview?>(null) }
+    var reviewRating by remember(user.uid, profile.uid) { mutableStateOf(0) }
+    var reviewComment by remember(user.uid, profile.uid) { mutableStateOf("") }
+    var attestedService by remember(user.uid, profile.uid) { mutableStateOf(false) }
+    var isReviewLoading by remember(user.uid, profile.uid) { mutableStateOf(true) }
+    var reviewLoadError by remember(user.uid, profile.uid) { mutableStateOf<String?>(null) }
+    var isReviewSaving by remember { mutableStateOf(false) }
+    var reviewMessage by remember { mutableStateOf<Pair<String, FeedbackType>?>(null) }
+    var showDeleteReviewDialog by remember { mutableStateOf(false) }
+    val displayedFeedback = remember(approvedReviews) {
+        TechnicianFeedback.fromReviews(approvedReviews)
+    }
 
     suspend fun loadPortfolio() {
         isPortfolioLoading = true
@@ -306,8 +331,34 @@ fun TechnicianDetailBottomSheet(
         }
     }
 
+    suspend fun loadCustomerReview() {
+        if (user.role != UserRole.CUSTOMER) {
+            isReviewLoading = false
+            return
+        }
+        isReviewLoading = true
+        reviewLoadError = null
+        try {
+            val review = repository.loadCustomerReview(user, profile.uid)
+            ownReview = review
+            reviewRating = review?.rating ?: 0
+            reviewComment = review?.comment.orEmpty()
+            attestedService = review?.customerAttestedService ?: false
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            reviewLoadError = error.message ?: "Could not load your review."
+        } finally {
+            isReviewLoading = false
+        }
+    }
+
     LaunchedEffect(profile.uid) {
         loadPortfolio()
+    }
+
+    LaunchedEffect(user.uid, profile.uid) {
+        loadCustomerReview()
     }
 
     ModalBottomSheet(
@@ -371,7 +422,7 @@ fun TechnicianDetailBottomSheet(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = feedback?.takeIf { it.reviewCount > 0 }?.let {
+                            text = displayedFeedback.takeIf { it.reviewCount > 0 }?.let {
                                 "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} reviews)"
                             } ?: "No ratings yet",
                             style = MaterialTheme.typography.bodySmall,
@@ -619,7 +670,220 @@ fun TechnicianDetailBottomSheet(
                     }
                 }
             }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(
+                    title = "Customer reviews",
+                    subtitle = displayedFeedback.takeIf { it.reviewCount > 0 }?.let {
+                        "${String.format(Locale.ROOT, "%.1f", it.averageRating)} average from ${it.reviewCount} approved " +
+                            if (it.reviewCount == 1) "review" else "reviews"
+                    } ?: "No approved reviews yet"
+                )
+                if (displayedFeedback.approvedReviews.isEmpty()) {
+                    Text(
+                        text = "Approved ratings and feedback will appear here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    displayedFeedback.approvedReviews.forEach { review ->
+                        CustomerReviewCard(review)
+                    }
+                }
+
+                if (user.role == UserRole.CUSTOMER) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        text = if (ownReview == null) "Share your experience" else "Edit your review",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    when {
+                        isReviewLoading -> LoadingIndicator(message = "Loading your review…")
+                        reviewLoadError != null -> Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FeedbackMessage(
+                                message = reviewLoadError!!,
+                                type = FeedbackType.ERROR
+                            )
+                            TextButton(onClick = { scope.launch { loadCustomerReview() } }) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                    if (!isReviewLoading) {
+                        ownReview?.let { review ->
+                            val statusMessage = when (review.moderationStatus) {
+                                ReviewModerationStatus.PENDING ->
+                                    "Your review is awaiting moderation."
+                                ReviewModerationStatus.REJECTED ->
+                                    "Your review was not approved. Update it to resubmit for moderation."
+                                ReviewModerationStatus.APPROVED ->
+                                    "Editing your approved review sends it for moderation again."
+                            }
+                            FeedbackMessage(message = statusMessage, type = FeedbackType.INFO)
+                        }
+                        reviewMessage?.let { (message, type) ->
+                            FeedbackMessage(message = message, type = type)
+                        }
+                        if (reviewLoadError == null) {
+                            Text(
+                                text = "Your rating",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            RatingStars(
+                                rating = reviewRating,
+                                onRatingSelected = { reviewRating = it }
+                            )
+                            OutlinedTextField(
+                                value = reviewComment,
+                                onValueChange = { value ->
+                                    if (value.length <= MAX_REVIEW_COMMENT_LENGTH) {
+                                        reviewComment = value
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Written feedback (optional)") },
+                                supportingText = {
+                                    Text("${reviewComment.length}/$MAX_REVIEW_COMMENT_LENGTH")
+                                },
+                                minLines = 3,
+                                maxLines = 5
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = attestedService,
+                                    onCheckedChange = { attestedService = it },
+                                    enabled = !isReviewSaving
+                                )
+                                Text(
+                                    text = "I confirm I received service from this technician.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            if (reviewRating == 0) {
+                                Text(
+                                    text = "Choose a rating from 1 to 5 stars.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            CustomButton(
+                                text = if (isReviewSaving) "Saving…" else if (ownReview == null) {
+                                    "Submit review"
+                                } else {
+                                    "Update review"
+                                },
+                                onClick = {
+                                    if (reviewRating !in 1..5) {
+                                        reviewMessage = "Choose a rating from 1 to 5 stars." to
+                                            FeedbackType.ERROR
+                                    } else if (!attestedService) {
+                                        reviewMessage =
+                                            "Confirm that you received service before submitting." to
+                                                FeedbackType.ERROR
+                                    } else {
+                                        scope.launch {
+                                            isReviewSaving = true
+                                            reviewMessage = null
+                                            try {
+                                                val saved = repository.saveCustomerReview(
+                                                    user = user,
+                                                    technicianUid = profile.uid,
+                                                    rating = reviewRating,
+                                                    comment = reviewComment,
+                                                    customerAttestedService = attestedService
+                                                )
+                                                approvedReviews = approvedReviews.filterNot {
+                                                    it.reviewId == saved.reviewId
+                                                }
+                                                onFeedbackChanged?.invoke(
+                                                    TechnicianFeedback.fromReviews(approvedReviews)
+                                                )
+                                                ownReview = saved
+                                                reviewMessage =
+                                                    "Review submitted for admin approval." to
+                                                        FeedbackType.SUCCESS
+                                            } catch (error: CancellationException) {
+                                                throw error
+                                            } catch (error: Exception) {
+                                                reviewMessage = (error.message
+                                                    ?: "Could not save your review.") to
+                                                    FeedbackType.ERROR
+                                            } finally {
+                                                isReviewSaving = false
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !isReviewSaving && !isReviewLoading,
+                                loading = isReviewSaving,
+                                fullWidth = true
+                            )
+                            ownReview?.let {
+                                TextButton(
+                                    onClick = { showDeleteReviewDialog = true },
+                                    enabled = !isReviewSaving,
+                                    modifier = Modifier.align(Alignment.End)
+                                ) {
+                                    Text(
+                                        text = "Delete my review",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showDeleteReviewDialog) {
+        ConfirmationDialog(
+            title = "Delete your review?",
+            message = "Your rating and feedback will be removed from this technician's profile.",
+            confirmText = "Delete review",
+            isDestructive = true,
+            enabled = !isReviewSaving,
+            onConfirm = {
+                val review = ownReview
+                if (review != null) {
+                    scope.launch {
+                        isReviewSaving = true
+                        reviewMessage = null
+                        try {
+                            repository.deleteCustomerReview(user, review)
+                            approvedReviews = approvedReviews.filterNot {
+                                it.reviewId == review.reviewId
+                            }
+                            onFeedbackChanged?.invoke(
+                                TechnicianFeedback.fromReviews(approvedReviews)
+                            )
+                            ownReview = null
+                            reviewRating = 0
+                            reviewComment = ""
+                            attestedService = false
+                            reviewMessage = "Your review was deleted." to FeedbackType.SUCCESS
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            reviewMessage = (error.message
+                                ?: "Could not delete your review.") to FeedbackType.ERROR
+                        } finally {
+                            isReviewSaving = false
+                            showDeleteReviewDialog = false
+                        }
+                    }
+                } else {
+                    showDeleteReviewDialog = false
+                }
+            },
+            onDismiss = { if (!isReviewSaving) showDeleteReviewDialog = false }
+        )
     }
 
     selectedImageUrl?.let { url ->
@@ -627,6 +891,77 @@ fun TechnicianDetailBottomSheet(
             downloadUrl = url,
             onDismiss = { selectedImageUrl = null }
         )
+    }
+}
+
+@Composable
+private fun CustomerReviewCard(review: TechnicianReview) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Customer",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = DateFormat.getDateInstance(DateFormat.MEDIUM)
+                        .format(Date(review.createdAtMillis)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            RatingStars(rating = review.rating)
+            review.comment?.let { comment ->
+                Text(
+                    text = comment,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingStars(
+    rating: Int,
+    onRatingSelected: ((Int) -> Unit)? = null
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        (1..5).forEach { value ->
+            val icon = if (value <= rating) Icons.Rounded.Star else Icons.Rounded.StarBorder
+            if (onRatingSelected == null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = StatusWarning,
+                    modifier = Modifier.size(24.dp)
+                )
+            } else {
+                IconButton(
+                    onClick = { onRatingSelected(value) },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = "$value star${if (value == 1) "" else "s"}",
+                        tint = StatusWarning,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.repository.TechnicianRepository
+import com.muyanet.app.ui.admin.ReviewModerationSection
 import com.muyanet.app.ui.components.BadgeTone
 import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomOutlinedButton
@@ -119,6 +120,13 @@ fun AccountProfileScreen(
                         }
                     }
                 }
+            }
+
+            if (user.role == UserRole.ADMIN) {
+                ReviewModerationSection(
+                    user = user,
+                    repository = repository
+                )
             }
 
             // Technician Tools (only for Technician role)

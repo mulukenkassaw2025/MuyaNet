@@ -461,6 +461,9 @@ fun TechnicianDirectoryScreen(
             categoriesById = categoriesById,
             repository = repository,
             feedback = feedbackByTechnician[profile.uid],
+            onFeedbackChanged = { updatedFeedback ->
+                feedbackByTechnician = feedbackByTechnician + (profile.uid to updatedFeedback)
+            },
             onDismiss = { selectedProfile = null }
         )
     }

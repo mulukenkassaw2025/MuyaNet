@@ -53,6 +53,40 @@ class TechnicianFeedbackTest {
         )
     }
 
+    @Test
+    fun reviewMapperRoundTripsPairReviewAndRejectsOutOfRangeInput() {
+        val review = TechnicianReview(
+            reviewId = "customer-1_technician-1",
+            customerUid = "customer-1",
+            technicianUid = "technician-1",
+            customerAttestedService = true,
+            rating = 5,
+            comment = "Excellent work",
+            moderationStatus = ReviewModerationStatus.PENDING,
+            createdAtMillis = 2_000,
+            updatedAtMillis = 2_500
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(review)
+
+        assertEquals(review, UserFirestoreMapper.customerReviewFromFirestore(
+            review.reviewId,
+            firestoreMap
+        ))
+        assertNull(
+            UserFirestoreMapper.customerReviewFromFirestore(
+                review.reviewId,
+                firestoreMap + ("rating" to 0)
+            )
+        )
+        assertNull(
+            UserFirestoreMapper.customerReviewFromFirestore(
+                review.reviewId,
+                firestoreMap + ("comment" to "x".repeat(MAX_REVIEW_COMMENT_LENGTH + 1))
+            )
+        )
+    }
+
     private fun review(
         id: String,
         rating: Int,

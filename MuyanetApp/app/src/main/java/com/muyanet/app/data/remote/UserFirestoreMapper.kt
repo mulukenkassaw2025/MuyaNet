@@ -2,6 +2,7 @@ package com.muyanet.app.data.remote
 
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
+import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AvailabilityStatus
@@ -232,13 +233,15 @@ object UserFirestoreMapper {
         if (ratingNumber.toDouble() != rating.toDouble() || rating !in 1..5) return null
         val comment = when (val value = data["comment"]) {
             null -> null
-            is String -> value
+            is String -> value.takeIf {
+                it.isNotBlank() && it.length <= MAX_REVIEW_COMMENT_LENGTH
+            } ?: return null
             else -> return null
         }
         val moderationStatus = data["moderationStatus"]
             .enumValue<ReviewModerationStatus>() ?: return null
         val createdAtMillis = data["createdAt"].toEpochMillis() ?: return null
-        if (data["updatedAt"].toEpochMillis() == null) return null
+        val updatedAtMillis = data["updatedAt"].toEpochMillis() ?: return null
 
         return TechnicianReview(
             reviewId = id,
@@ -248,9 +251,21 @@ object UserFirestoreMapper {
             rating = rating,
             comment = comment,
             moderationStatus = moderationStatus,
-            createdAtMillis = createdAtMillis
+            createdAtMillis = createdAtMillis,
+            updatedAtMillis = updatedAtMillis
         )
     }
+
+    fun toFirestoreMap(review: TechnicianReview): Map<String, Any?> = mapOf(
+        "customerUid" to review.customerUid,
+        "technicianUid" to review.technicianUid,
+        "customerAttestedService" to review.customerAttestedService,
+        "rating" to review.rating,
+        "comment" to review.comment,
+        "moderationStatus" to review.moderationStatus.name,
+        "createdAt" to review.createdAtMillis.toTimestamp(),
+        "updatedAt" to review.updatedAtMillis.toTimestamp()
+    )
 
     fun serviceCategoryFromFirestore(
         id: String,

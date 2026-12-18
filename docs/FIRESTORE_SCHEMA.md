@@ -192,16 +192,19 @@ that attestation as an independently verified booking.
 | `qualityOfWork` | integer | No | Score from 1 to 5. |
 | `punctuality` | integer | No | Score from 1 to 5. |
 | `priceFairness` | integer | No | Score from 1 to 5. |
-| `comment` | string | No | Written feedback. |
+| `comment` | string | No | Optional written feedback, limited to 1,000 characters. |
 | `moderationStatus` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
 | `createdAt` | Timestamp | Yes | Submission time. |
 | `updatedAt` | Timestamp | Yes | Last moderation/edit time. |
+| `reviewedByUid` | string | No | Admin UID that made the latest moderation decision. |
+| `reviewedAt` | Timestamp | No | Time of the latest moderation decision. |
 
-The proposal currently limits reviews to one per customer-technician pair.
-Confirm this rule with the team before implementation; if approved, use a
-deterministic ID derived from both UIDs to enforce the pair at the document
-level. If repeat reviews are allowed, keep generated IDs and define a separate
-duplicate policy.
+The implementation limits reviews to one per customer-technician pair using
+`{customerUid}_{technicianUid}` as the document ID. Customers may edit or delete
+their review; each edit returns it to `PENDING` moderation. Customers must
+attest that they received service, but this is not independently verified.
+Only approved reviews are visible to other customers or included in technician
+rating averages. Administrators may approve or reject pending reviews.
 
 ### `favorites/{customerUid}_{technicianUid}`
 
@@ -313,5 +316,7 @@ and stores working schedules as weekday/time maps. The profile screen and
 Firestore rules validate availability status and working-hour entries. Cloud
 Functions maintain the server-managed discovery flag; the customer directory
 pages discoverable profiles and derives displayed ratings from approved
-reviews. Other proposed collections and fields in this document may not yet be
+reviews. Customer reviews use deterministic customer-technician IDs; edits
+return them to moderation, and active admins moderate them from the account
+screen. Other proposed collections and fields in this document may not yet be
 implemented.

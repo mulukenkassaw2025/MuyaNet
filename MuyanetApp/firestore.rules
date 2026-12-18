@@ -273,9 +273,81 @@ service cloud.firestore {
     }
 
     match /reviews/{reviewId} {
+      function validReview(data, customerUid, technicianUid) {
+        return data.keys().hasOnly([
+            'customerUid', 'technicianUid', 'customerAttestedService', 'rating',
+            'comment', 'moderationStatus', 'createdAt', 'updatedAt',
+            'reviewedByUid', 'reviewedAt'
+          ])
+          && data.keys().hasAll([
+            'customerUid', 'technicianUid', 'customerAttestedService', 'rating',
+            'comment', 'moderationStatus', 'createdAt', 'updatedAt'
+          ])
+          && data.customerUid == customerUid
+          && data.technicianUid == technicianUid
+          && data.customerUid + '_' + data.technicianUid == reviewId
+          && data.customerAttestedService == true
+          && data.rating is int
+          && data.rating >= 1
+          && data.rating <= 5
+          && (data.comment == null
+            || (data.comment is string
+              && data.comment.size() > 0
+              && data.comment.size() <= 1000))
+          && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED']
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
       allow read: if isAdmin()
         || isTechnicianOwner(resource.data.technicianUid)
-        || (isActiveCustomer() && resource.data.moderationStatus == 'APPROVED');
+        || (isActiveCustomer()
+          && (resource.data.moderationStatus == 'APPROVED'
+            || resource.data.customerUid == request.auth.uid));
+      allow create: if isActiveCustomer()
+        && validReview(
+          request.resource.data,
+          request.auth.uid,
+          request.resource.data.technicianUid
+        )
+        && request.resource.data.keys().hasOnly([
+          'customerUid', 'technicianUid', 'customerAttestedService', 'rating',
+          'comment', 'moderationStatus', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.moderationStatus == 'PENDING'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isDiscoverableTechnician(request.resource.data.technicianUid);
+      allow update: if (
+          isActiveCustomer()
+          && resource.data.customerUid == request.auth.uid
+          && validReview(
+            request.resource.data,
+            request.auth.uid,
+            resource.data.technicianUid
+          )
+          && request.resource.data.technicianUid == resource.data.technicianUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.moderationStatus == 'PENDING'
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'customerAttestedService', 'rating', 'comment',
+            'moderationStatus', 'updatedAt'
+          ])
+        ) || (
+          isAdmin()
+          && resource.data.moderationStatus == 'PENDING'
+          && request.resource.data.moderationStatus in ['APPROVED', 'REJECTED']
+          && request.resource.data.reviewedByUid == request.auth.uid
+          && request.resource.data.reviewedAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'moderationStatus', 'reviewedByUid', 'reviewedAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isActiveCustomer()
+        && resource.data.customerUid == request.auth.uid
+        && resource.data.customerUid + '_' + resource.data.technicianUid == reviewId;
     }
 
     match /serviceCategories/{categoryId} {
