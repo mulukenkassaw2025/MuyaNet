@@ -72,6 +72,8 @@ import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianReview
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.model.normalizePhoneNumber
+import com.muyanet.app.data.model.normalizeTelegramUsername
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.theme.StatusNeutral
 import com.muyanet.app.ui.theme.StatusSuccess
@@ -498,8 +500,10 @@ fun TechnicianDetailBottomSheet(
             }
 
             // Quick contact actions
-            val phone = profile.phoneNumber?.takeIf(String::isNotBlank)
-            val telegram = profile.telegramUsername?.takeIf(String::isNotBlank)
+            val phone = normalizePhoneNumber(profile.phoneNumber)
+            val telegram = normalizeTelegramUsername(profile.telegramUsername)
+            val hasRawPhone = !profile.phoneNumber.isNullOrBlank()
+            val hasRawTelegram = !profile.telegramUsername.isNullOrBlank()
             if (phone != null || telegram != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -510,8 +514,15 @@ fun TechnicianDetailBottomSheet(
                             text = "Call",
                             onClick = {
                                 try {
-                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$it"))
+                                    val dialDigits = it.filter { character ->
+                                        character.isDigit() || character == '+'
+                                    }
+                                    val intent = Intent(
+                                        Intent.ACTION_DIAL,
+                                        Uri.parse("tel:$dialDigits")
+                                    )
                                     context.startActivity(intent)
+                                    actionFeedback = null
                                 } catch (_: ActivityNotFoundException) {
                                     actionFeedback =
                                         "No phone dialer app is available on this device."
@@ -525,14 +536,41 @@ fun TechnicianDetailBottomSheet(
                         CustomTonalButton(
                             text = "Telegram",
                             onClick = {
+                                val telegramIntent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("tg://resolve?domain=$it")
+                                )
                                 try {
-                                    val intent = Intent(
+                                    val telegramAppInstalled =
+                                        context.packageManager.getLaunchIntentForPackage(
+                                            "org.telegram.messenger"
+                                        ) != null
+                                    if (telegramAppInstalled) {
+                                        telegramIntent.setPackage("org.telegram.messenger")
+                                        context.startActivity(telegramIntent)
+                                        actionFeedback = null
+                                    } else {
+                                        val webIntent = Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://t.me/$it")
+                                        )
+                                        context.startActivity(webIntent)
+                                        actionFeedback =
+                                            "Telegram is not installed. Opened the Telegram profile in a browser."
+                                    }
+                                } catch (_: ActivityNotFoundException) {
+                                    val webIntent = Intent(
                                         Intent.ACTION_VIEW,
                                         Uri.parse("https://t.me/$it")
                                     )
-                                    context.startActivity(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    actionFeedback = "Could not open Telegram link (@$it)."
+                                    try {
+                                        context.startActivity(webIntent)
+                                        actionFeedback =
+                                            "Telegram is not installed. Opened the Telegram profile in a browser."
+                                    } catch (_: ActivityNotFoundException) {
+                                        actionFeedback =
+                                            "Telegram is unavailable on this device and no browser could open the profile."
+                                    }
                                 }
                             },
                             leadingIcon = Icons.AutoMirrored.Rounded.Send,
@@ -542,9 +580,26 @@ fun TechnicianDetailBottomSheet(
                 }
             } else {
                 Text(
-                    text = "No contact information is listed yet.",
+                    text = if (hasRawPhone || hasRawTelegram) {
+                        "The listed contact information is invalid or unavailable."
+                    } else {
+                        "No contact information is listed yet."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (phone == null && hasRawPhone) {
+                FeedbackMessage(
+                    message = "The technician's phone number is invalid and cannot be called.",
+                    type = FeedbackType.INFO
+                )
+            }
+            if (telegram == null && hasRawTelegram) {
+                FeedbackMessage(
+                    message = "The technician's Telegram username is invalid.",
+                    type = FeedbackType.INFO
                 )
             }
 

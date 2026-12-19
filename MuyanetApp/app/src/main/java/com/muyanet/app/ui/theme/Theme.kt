@@ -32,7 +32,7 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = LightOutlineVariant,
     inverseSurface = Color(0xFF1E293B),
     inverseOnSurface = Color(0xFFF1F5F9),
-    inversePrimary = Color(0xFF64B5F6)
+    inversePrimary = Color(0xFFFF8A75)
 )
 
 @Composable

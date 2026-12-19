@@ -210,7 +210,7 @@ fun MuyaNetCard(
         shape = MaterialTheme.shapes.large,
         color = containerColor,
         tonalElevation = 0.dp,
-        shadowElevation = 1.dp,
+        shadowElevation = 2.dp,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
