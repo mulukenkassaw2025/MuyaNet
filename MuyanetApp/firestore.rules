@@ -294,8 +294,16 @@ service cloud.firestore {
           'status', 'rejectionReason', 'reviewedByUid', 'reviewedAt'
         ])
         && request.resource.data.status in ['APPROVED', 'REJECTED']
-        && (request.resource.data.rejectionReason == null
-          || request.resource.data.rejectionReason is string);
+        && request.resource.data.reviewedByUid == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && (
+          (request.resource.data.status == 'APPROVED'
+            && request.resource.data.rejectionReason == null)
+          || (request.resource.data.status == 'REJECTED'
+            && request.resource.data.rejectionReason is string
+            && request.resource.data.rejectionReason.size() > 0
+            && request.resource.data.rejectionReason.size() <= 1000)
+        );
       allow delete: if isAdmin();
     }
 

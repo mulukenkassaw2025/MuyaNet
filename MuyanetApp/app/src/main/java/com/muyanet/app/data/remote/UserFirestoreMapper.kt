@@ -234,6 +234,11 @@ object UserFirestoreMapper {
             is String -> value
             else -> return null
         }
+        val reviewedByUid = when (val value = data["reviewedByUid"]) {
+            null -> null
+            is String -> value
+            else -> return null
+        }
         return TechnicianVerificationRequest(
             requestId = requestId,
             technicianUid = technicianUid,
@@ -241,7 +246,9 @@ object UserFirestoreMapper {
             documents = documentMetadata,
             status = status,
             submittedAtMillis = submittedAtMillis,
-            rejectionReason = rejectionReason
+            rejectionReason = rejectionReason,
+            reviewedByUid = reviewedByUid,
+            reviewedAtMillis = data["reviewedAt"].toEpochMillis()
         )
     }
 

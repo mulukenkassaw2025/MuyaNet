@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Date
 
 class UserFirestoreMapperTest {
     @Test
@@ -202,6 +203,37 @@ class UserFirestoreMapperTest {
             UserFirestoreMapper.verificationRequestFromFirestore(
                 firestoreMap + ("documentPaths" to listOf("verificationDocuments/other/file"))
             )
+        )
+    }
+
+    @Test
+    fun verificationRequestMapperReadsAdministratorReviewMetadata() {
+        val request = TechnicianVerificationRequest(
+            requestId = "request-456",
+            technicianUid = "technician-456",
+            verificationType = VerificationType.PROFESSIONAL,
+            documents = listOf(
+                VerificationDocumentMetadata(
+                    fileName = "certificate.pdf",
+                    contentType = "application/pdf",
+                    sizeBytes = 8192,
+                    storagePath = "verificationDocuments/technician-456/request-456/certificate.pdf"
+                )
+            ),
+            status = VerificationStatus.REJECTED,
+            submittedAtMillis = 1_700_000_000_123,
+            rejectionReason = "Provide a clearer copy.",
+            reviewedByUid = "admin-123",
+            reviewedAtMillis = 1_700_000_100_456
+        )
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(request) + mapOf(
+            "reviewedByUid" to request.reviewedByUid,
+            "reviewedAt" to Timestamp(Date(request.reviewedAtMillis!!))
+        )
+
+        assertEquals(
+            request,
+            UserFirestoreMapper.verificationRequestFromFirestore(firestoreMap)
         )
     }
 

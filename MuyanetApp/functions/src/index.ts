@@ -254,6 +254,60 @@ export const syncAdminAccountEmails = onCall(
   },
 );
 
+export const getSignedVerificationDocumentUrl = onCall(
+  {
+    region: "us-central1",
+    secrets: [cloudinaryCloudName, cloudinaryApiKey, cloudinaryApiSecret],
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Sign in to view verification documents.");
+    }
+
+    const userSnapshot = await admin.firestore().collection("users").doc(uid).get();
+    const role = userSnapshot.get("role");
+    const accountStatus = userSnapshot.get("accountStatus");
+    if (
+      !userSnapshot.exists ||
+      (role !== "CUSTOMER" && role !== "TECHNICIAN" && role !== "ADMIN") ||
+      (accountStatus !== "PENDING" &&
+        accountStatus !== "ACTIVE" &&
+        accountStatus !== "SUSPENDED" &&
+        accountStatus !== "DEACTIVATED")
+    ) {
+      throw new HttpsError("permission-denied", "The account is not authorized.");
+    }
+    if (accountStatus === "SUSPENDED" || accountStatus === "DEACTIVATED") {
+      throw new HttpsError("permission-denied", "This account is currently restricted.");
+    }
+
+    const body = (
+      request.data && typeof request.data === "object"
+        ? request.data
+        : {}
+    ) as Record<string, unknown>;
+    try {
+      return await handleGetSignedVerificationUrl(
+        { uid, role, accountStatus },
+        body,
+      );
+    } catch (error) {
+      if (error instanceof HttpError) {
+        const code = error.status === 400
+          ? "invalid-argument"
+          : error.status === 404
+            ? "not-found"
+            : error.status === 403
+              ? "permission-denied"
+              : "internal";
+        throw new HttpsError(code, error.message);
+      }
+      throw error;
+    }
+  },
+);
+
 function getCloudinaryCredentials(): {
   cloudName: string;
   apiKey: string;

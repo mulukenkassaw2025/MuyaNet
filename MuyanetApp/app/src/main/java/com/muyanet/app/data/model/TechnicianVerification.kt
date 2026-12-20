@@ -13,6 +13,7 @@ enum class VerificationStatus(val displayName: String) {
 
 const val MAX_VERIFICATION_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024
 const val MAX_VERIFICATION_DOCUMENTS = 5
+const val MAX_VERIFICATION_REJECTION_REASON_LENGTH = 1000
 
 val SUPPORTED_VERIFICATION_DOCUMENT_TYPES = setOf(
     "application/pdf",
@@ -35,11 +36,19 @@ data class TechnicianVerificationRequest(
     val documents: List<VerificationDocumentMetadata>,
     val status: VerificationStatus,
     val submittedAtMillis: Long,
-    val rejectionReason: String? = null
+    val rejectionReason: String? = null,
+    val reviewedByUid: String? = null,
+    val reviewedAtMillis: Long? = null
 ) {
     val documentPaths: List<String>
         get() = documents.map(VerificationDocumentMetadata::storagePath)
 }
+
+data class AdminVerificationSubmission(
+    val request: TechnicianVerificationRequest,
+    val technician: User,
+    val profile: TechnicianProfile?
+)
 
 fun detectVerificationDocumentContentType(header: ByteArray): String? {
     if (header.size >= 5 &&

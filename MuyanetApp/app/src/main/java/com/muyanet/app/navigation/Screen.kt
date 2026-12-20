@@ -21,6 +21,7 @@ object Screen {
     const val AdminReviews = "admin/reviews"
     const val AdminAccount = "admin/account"
     const val AdminUsers = "admin/users"
+    const val AdminTechnicianVerification = "admin/technician-verification"
 
     fun technicianDirectoryRoute(categoryId: String? = null): String =
         if (categoryId.isNullOrBlank()) {

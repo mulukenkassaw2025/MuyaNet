@@ -85,6 +85,7 @@ fun AdminDashboardScreen(
     repository: TechnicianRepository,
     onOpenReviews: () -> Unit,
     onOpenUsers: () -> Unit,
+    onOpenVerification: () -> Unit,
     onOpenAccount: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -236,6 +237,14 @@ fun AdminDashboardScreen(
                             description = "Search accounts and manage access.",
                             icon = Icons.Rounded.People,
                             onClick = onOpenUsers
+                        )
+                    }
+                    item {
+                        AdminNavigationCard(
+                            title = "Technician verification",
+                            description = "Review technician profiles and submitted documents.",
+                            icon = Icons.Rounded.VerifiedUser,
+                            onClick = onOpenVerification
                         )
                     }
                     item {
