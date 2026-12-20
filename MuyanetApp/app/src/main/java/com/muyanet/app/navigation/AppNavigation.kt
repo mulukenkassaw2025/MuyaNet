@@ -61,6 +61,7 @@ import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
 import com.muyanet.app.ui.admin.AdminDashboardScreen
 import com.muyanet.app.ui.admin.AdminReviewModerationScreen
+import com.muyanet.app.ui.admin.AdminServiceCategoryManagementScreen
 import com.muyanet.app.ui.admin.AdminTechnicianVerificationScreen
 import com.muyanet.app.ui.admin.AdminUserManagementScreen
 import com.muyanet.app.ui.components.BottomNavTab
@@ -127,7 +128,8 @@ fun AppNavigation(
                             Screen.AdminReviews,
                             Screen.AdminAccount,
                             Screen.AdminUsers,
-                            Screen.AdminTechnicianVerification
+                            Screen.AdminTechnicianVerification,
+                            Screen.AdminServiceCategories
                         ) -> current
                     user.role == UserRole.TECHNICIAN &&
                         current !in setOf(
@@ -160,7 +162,8 @@ fun AppNavigation(
                         Screen.AdminReviews,
                         Screen.AdminAccount,
                         Screen.AdminUsers,
-                        Screen.AdminTechnicianVerification
+                        Screen.AdminTechnicianVerification,
+                        Screen.AdminServiceCategories
                     )
                 ) {
                     navController.navigate(Screen.Start) {
@@ -202,6 +205,7 @@ fun AppNavigation(
                 onOpenAdminReviews = { goTo(Screen.AdminReviews) },
                 onOpenAdminUsers = { goTo(Screen.AdminUsers) },
                 onOpenAdminVerification = { goTo(Screen.AdminTechnicianVerification) },
+                onOpenAdminServiceCategories = { goTo(Screen.AdminServiceCategories) },
                 onOpenAdminAccount = { goTo(Screen.AdminAccount) },
                 onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) },
                 onManageAvailability = { goTo(Screen.TechnicianAvailability) },
@@ -237,6 +241,15 @@ fun AppNavigation(
         }
         composable(Screen.AdminTechnicianVerification) {
             AdminTechnicianVerificationDestination(
+                authState = authState,
+                authRepository = authRepository,
+                repository = technicianRepository,
+                callbacks = startCallbacks,
+                onNavigateBack = navController::navigateUp
+            )
+        }
+        composable(Screen.AdminServiceCategories) {
+            AdminServiceCategoryDestination(
                 authState = authState,
                 authRepository = authRepository,
                 repository = technicianRepository,
@@ -534,6 +547,7 @@ private fun HomeScreen(
     onOpenAdminReviews: () -> Unit,
     onOpenAdminUsers: () -> Unit,
     onOpenAdminVerification: () -> Unit,
+    onOpenAdminServiceCategories: () -> Unit,
     onOpenAdminAccount: () -> Unit,
     onEditTechnicianProfile: () -> Unit = {},
     onManageAvailability: () -> Unit = {},
@@ -564,6 +578,7 @@ private fun HomeScreen(
                     onOpenReviews = onOpenAdminReviews,
                     onOpenUsers = onOpenAdminUsers,
                     onOpenVerification = onOpenAdminVerification,
+                    onOpenServiceCategories = onOpenAdminServiceCategories,
                     onOpenAccount = onOpenAdminAccount,
                     onSignOut = authRepository::signOut
                 )
@@ -603,6 +618,42 @@ private fun AdminReviewModerationDestination(
                 IssueScreen(
                     title = "Administrator access required",
                     message = "An active administrator account is required to moderate reviews.",
+                    onSignOut = authRepository::signOut
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminServiceCategoryDestination(
+    authState: AuthState,
+    authRepository: AuthRepository,
+    repository: TechnicianRepository,
+    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
+    onNavigateBack: () -> Unit
+) {
+    when (authState) {
+        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
+        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
+        is AuthState.ProfileError -> IssueScreen(
+            title = "Profile unavailable",
+            message = authState.message,
+            onSignOut = authRepository::signOut
+        )
+        is AuthState.SignedIn -> {
+            val user = authState.user
+            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
+                AdminServiceCategoryManagementScreen(
+                    adminUser = user,
+                    repository = repository,
+                    onNavigateBack = onNavigateBack,
+                    onSignOut = authRepository::signOut
+                )
+            } else {
+                IssueScreen(
+                    title = "Administrator access required",
+                    message = "An active administrator account is required to manage service categories.",
                     onSignOut = authRepository::signOut
                 )
             }

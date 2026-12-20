@@ -129,7 +129,10 @@ fun TechnicianProfileScreen(
         categoryError = null
         serviceCategories = emptyList()
         try {
-            serviceCategories = repository.loadServiceCategories(user)
+            serviceCategories = repository.loadServiceCategories(
+                user,
+                includeInactive = true
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -396,14 +399,38 @@ fun TechnicianProfileScreen(
                             onRetry = { scope.launch { loadCategories() } },
                             retryEnabled = !isSaving
                         )
-                        serviceCategories.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        serviceCategories.none(ServiceCategory::isActive) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                "No service categories are available right now. Please try again later.",
+                                "There are no active service categories right now. Previously selected inactive categories can be kept or removed.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            serviceCategories
+                                .filter { !it.isActive && it.id in selectedCategoryIds }
+                                .forEach { category ->
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = {
+                                            selectedCategoryIds =
+                                                selectedCategoryIds - category.id
+                                        },
+                                        label = { Text("${category.name} (inactive - remove)") },
+                                        enabled = !isSaving
+                                    )
+                                }
+                            selectedCategoryIds.filter { id ->
+                                serviceCategories.none { it.id == id }
+                            }.forEach { id ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { selectedCategoryIds = selectedCategoryIds - id },
+                                    label = { Text("Unavailable: $id (remove)") },
+                                    enabled = !isSaving
+                                )
+                            }
                             CustomOutlinedButton(
-                                text = "Refresh services",
+                                text = "Refresh categories",
                                 onClick = { scope.launch { loadCategories() } },
                                 enabled = !isSaving,
                                 fullWidth = true
@@ -413,7 +440,7 @@ fun TechnicianProfileScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            serviceCategories.forEach { category ->
+                            serviceCategories.filter(ServiceCategory::isActive).forEach { category ->
                                 val selected = category.id in selectedCategoryIds
                                 FilterChip(
                                     selected = selected,
@@ -446,6 +473,19 @@ fun TechnicianProfileScreen(
                                     )
                                 )
                             }
+                            serviceCategories
+                                .filter { !it.isActive && it.id in selectedCategoryIds }
+                                .forEach { category ->
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = {
+                                            selectedCategoryIds =
+                                                selectedCategoryIds - category.id
+                                        },
+                                        label = { Text("${category.name} (inactive - remove)") },
+                                        enabled = !isSaving
+                                    )
+                                }
                             selectedCategoryIds.filter { id ->
                                 serviceCategories.none { it.id == id }
                             }.forEach { id ->

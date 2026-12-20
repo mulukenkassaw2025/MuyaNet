@@ -111,7 +111,10 @@ fun TechnicianDashboardScreen(
         try {
             dashboard = TechnicianDashboardData(
                 profile = repository.loadProfile(user),
-                categories = repository.loadServiceCategories(user),
+                categories = repository.loadServiceCategories(
+                    user,
+                    includeInactive = true
+                ),
                 verificationRequests = repository.loadVerificationRequests(user),
                 feedback = repository.loadCustomerFeedback(user)
             )

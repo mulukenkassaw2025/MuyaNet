@@ -86,6 +86,7 @@ fun AdminDashboardScreen(
     onOpenReviews: () -> Unit,
     onOpenUsers: () -> Unit,
     onOpenVerification: () -> Unit,
+    onOpenServiceCategories: () -> Unit,
     onOpenAccount: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -237,6 +238,14 @@ fun AdminDashboardScreen(
                             description = "Search accounts and manage access.",
                             icon = Icons.Rounded.People,
                             onClick = onOpenUsers
+                        )
+                    }
+                    item {
+                        AdminNavigationCard(
+                            title = "Service categories",
+                            description = "Create, edit, activate, or deactivate service options.",
+                            icon = Icons.Rounded.Build,
+                            onClick = onOpenServiceCategories
                         )
                     }
                     item {

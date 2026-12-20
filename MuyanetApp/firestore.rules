@@ -413,7 +413,50 @@ service cloud.firestore {
 
     match /serviceCategories/{categoryId} {
       allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+
+      function validServiceCategory(data) {
+        return data.keys().hasOnly([
+            'categoryName', 'categoryNameAm', 'description',
+            'iconName', 'icon', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'categoryName', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.categoryName is string
+          && data.categoryName.size() > 0
+          && data.categoryName.size() <= 80
+          && data.status in ['ACTIVE', 'INACTIVE']
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp
+          && (!data.keys().hasAny(['categoryNameAm'])
+            || (data.categoryNameAm is string
+              && data.categoryNameAm.size() <= 80))
+          && (!data.keys().hasAny(['description'])
+            || data.description == null
+            || (data.description is string
+              && data.description.size() <= 500))
+          && (!data.keys().hasAny(['iconName'])
+            || data.iconName == null
+            || (data.iconName is string
+              && data.iconName.size() <= 40))
+          && (!data.keys().hasAny(['icon'])
+            || data.icon == null
+            || (data.icon is string
+              && data.icon.size() <= 40));
+      }
+
+      allow create: if isAdmin()
+        && validServiceCategory(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && validServiceCategory(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'categoryName', 'description', 'iconName', 'status', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
 
     match /{document=**} {

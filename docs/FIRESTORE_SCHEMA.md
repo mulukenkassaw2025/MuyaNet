@@ -178,6 +178,15 @@ unchanged. Starter IDs include `plumbing`, `electrical`, `carpentry`,
 `cleaning`, `painting`, `hvac`, `appliance-repair`, `masonry`, `automotive`,
 `it`, `security`, and `gardening`.
 
+Active categories are returned to customers and may be added to new technician
+profiles. Deactivating a category hides it from new selections without deleting
+the category document or removing its ID from existing technician profiles.
+Technicians may retain or remove a previously selected inactive category when
+editing their profile, but cannot add it to a profile that did not already use
+it. Administrators may create, edit, activate, and deactivate categories;
+category documents are not deleted so existing profile references remain
+intact.
+
 ### `verificationRequests/{requestId}`
 
 Create a new document for each submission; do not overwrite prior decisions.

@@ -96,8 +96,8 @@ fun TechnicianCard(
     isFavoriteUpdating: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null
 ) {
-    val categoryNames = profile.serviceCategoryIds.map { id ->
-        categoriesById[id]?.name ?: id
+    val categoryNames = profile.serviceCategoryIds.mapNotNull { id ->
+        categoriesById[id]?.name
     }
     val statusDotColor = profile.availabilityStatus.dotColor()
     val locationText = listOfNotNull(
@@ -661,9 +661,12 @@ fun TechnicianDetailBottomSheet(
             // Services & Skills
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "Services", style = MaterialTheme.typography.titleMedium)
-                if (profile.serviceCategoryIds.isEmpty()) {
+                val activeCategoryNames = profile.serviceCategoryIds.mapNotNull { id ->
+                    categoriesById[id]?.name
+                }
+                if (activeCategoryNames.isEmpty()) {
                     Text(
-                        text = "No service categories listed yet.",
+                        text = "No active service categories listed.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -672,8 +675,7 @@ fun TechnicianDetailBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        profile.serviceCategoryIds.forEach { id ->
-                            val name = categoriesById[id]?.name ?: id
+                        activeCategoryNames.forEach { name ->
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(10.dp)
