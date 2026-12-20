@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +37,7 @@ fun CustomButton(
     loading: Boolean = false,
     fullWidth: Boolean = false,
     leadingIcon: ImageVector? = null,
-    shape: Shape = MaterialTheme.shapes.medium
+    shape: Shape = RoundedCornerShape(50)
 ) {
     Button(
         onClick = onClick,
@@ -46,7 +47,7 @@ fun CustomButton(
         enabled = enabled && !loading,
         shape = shape,
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 1.dp,
+            defaultElevation = 2.dp,
             pressedElevation = 0.dp,
             disabledElevation = 0.dp
         )
@@ -94,7 +95,7 @@ fun CustomOutlinedButton(
     fullWidth: Boolean = false,
     leadingIcon: ImageVector? = null,
     isDestructive: Boolean = false,
-    shape: Shape = MaterialTheme.shapes.medium
+    shape: Shape = RoundedCornerShape(50)
 ) {
     val contentColor = if (isDestructive) {
         MaterialTheme.colorScheme.error
@@ -149,7 +150,7 @@ fun CustomTonalButton(
     enabled: Boolean = true,
     fullWidth: Boolean = false,
     leadingIcon: ImageVector? = null,
-    shape: Shape = MaterialTheme.shapes.medium
+    shape: Shape = RoundedCornerShape(50)
 ) {
     FilledTonalButton(
         onClick = onClick,

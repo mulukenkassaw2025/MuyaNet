@@ -32,6 +32,18 @@ data class WorkingDaySchedule(
 private val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
 private val TELEGRAM_USERNAME_REGEX = Regex("""[A-Za-z0-9_]{5,32}""")
 
+fun normalizePhoneNumber(value: String?): String? {
+    val normalized = value?.trim().orEmpty()
+    return normalized.takeIf {
+        it.matches(PHONE_REGEX) && it.count(Char::isDigit) in 7..20
+    }
+}
+
+fun normalizeTelegramUsername(value: String?): String? {
+    val normalized = value?.trim()?.removePrefix("@").orEmpty()
+    return normalized.takeIf { it.matches(TELEGRAM_USERNAME_REGEX) }
+}
+
 data class ServiceArea(
     val city: String = "",
     val kebele: String = ""

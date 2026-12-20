@@ -2,10 +2,23 @@ package com.muyanet.app.data.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TechnicianProfileTest {
+    @Test
+    fun normalizesAndValidatesContactInformation() {
+        assertEquals("+251 911 123 456", normalizePhoneNumber(" +251 911 123 456 ")!!)
+        assertNull(normalizePhoneNumber("123"))
+        assertNull(normalizePhoneNumber("call me at 251911123456"))
+
+        assertEquals("technician_123", normalizeTelegramUsername("@technician_123"))
+        assertEquals("technician_123", normalizeTelegramUsername(" technician_123 "))
+        assertNull(normalizeTelegramUsername("@abc"))
+        assertNull(normalizeTelegramUsername("invalid-user"))
+    }
+
     @Test
     fun completionPercentageReflectsRequiredSections() {
         val complete = TechnicianProfile(

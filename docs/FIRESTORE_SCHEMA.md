@@ -161,9 +161,18 @@ Categories are maintained by admins. Use stable, readable IDs such as
 | `categoryName` | string | Yes | Default-language category name. |
 | `categoryNameAm` | string | No | Amharic category name. |
 | `description` | string | No | Short category description. |
+| `iconName` | string | No | Optional icon identifier used by the app. |
 | `status` | string enum | Yes | `ACTIVE` or `INACTIVE`. |
 | `createdAt` | Timestamp | Yes | Creation time. |
 | `updatedAt` | Timestamp | Yes | Last update time. |
+
+To populate a new project with starter categories, run
+`npm run seed:categories -- --project YOUR_FIREBASE_PROJECT_ID` from
+`MuyanetApp/functions` using Firebase Admin Application Default Credentials.
+The seeder creates missing documents only and leaves existing categories
+unchanged. Starter IDs include `plumbing`, `electrical`, `carpentry`,
+`cleaning`, `painting`, `hvac`, `appliance-repair`, `masonry`, `automotive`,
+`it`, `security`, and `gardening`.
 
 ### `verificationRequests/{requestId}`
 
