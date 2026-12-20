@@ -33,6 +33,7 @@ object UserFirestoreMapper {
         "displayName" to user.displayName,
         "role" to user.role.name,
         "accountStatus" to user.accountStatus.name,
+        "email" to user.email,
         "phoneNumber" to user.phoneNumber,
         "city" to user.city,
         "address" to user.address,
@@ -52,6 +53,7 @@ object UserFirestoreMapper {
             displayName = displayName,
             role = role,
             accountStatus = accountStatus,
+            email = data["email"] as? String,
             phoneNumber = data["phoneNumber"] as? String,
             city = data["city"] as? String,
             address = data["address"] as? String,
@@ -232,6 +234,11 @@ object UserFirestoreMapper {
             is String -> value
             else -> return null
         }
+        val reviewedByUid = when (val value = data["reviewedByUid"]) {
+            null -> null
+            is String -> value
+            else -> return null
+        }
         return TechnicianVerificationRequest(
             requestId = requestId,
             technicianUid = technicianUid,
@@ -239,7 +246,9 @@ object UserFirestoreMapper {
             documents = documentMetadata,
             status = status,
             submittedAtMillis = submittedAtMillis,
-            rejectionReason = rejectionReason
+            rejectionReason = rejectionReason,
+            reviewedByUid = reviewedByUid,
+            reviewedAtMillis = data["reviewedAt"].toEpochMillis()
         )
     }
 

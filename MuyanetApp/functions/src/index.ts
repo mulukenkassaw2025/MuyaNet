@@ -208,6 +208,106 @@ export const backfillTechnicianDirectoryEligibility = onCall(
   },
 );
 
+export const syncAdminAccountEmails = onCall(
+  { region: "us-central1" },
+  async (request) => {
+    const adminUid = request.auth?.uid;
+    if (!adminUid) {
+      throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+    }
+
+    const database = admin.firestore();
+    const adminSnapshot = await database.collection("users").doc(adminUid).get();
+    if (adminSnapshot.get("role") !== "ADMIN" ||
+      adminSnapshot.get("accountStatus") !== "ACTIVE"
+    ) {
+      throw new HttpsError("permission-denied", "An active administrator is required.");
+    }
+
+    const requestedUids: unknown = request.data?.uids;
+    if (!Array.isArray(requestedUids) ||
+      requestedUids.length < 1 ||
+      requestedUids.length > 100 ||
+      !requestedUids.every((uid) => typeof uid === "string" && SAFE_ID_REGEX.test(uid))
+    ) {
+      throw new HttpsError("invalid-argument", "Provide up to 100 valid account IDs.");
+    }
+
+    const uids = [...new Set(requestedUids as string[])];
+    const accounts = await Promise.all(uids.map(async (uid) => {
+      const accountRef = database.collection("users").doc(uid);
+      const accountSnapshot = await accountRef.get();
+      const role = accountSnapshot.get("role");
+      if (!accountSnapshot.exists || (role !== "CUSTOMER" && role !== "TECHNICIAN")) {
+        throw new HttpsError("not-found", "A requested customer or technician account was not found.");
+      }
+
+      const authUser = await admin.auth().getUser(uid);
+      const email = authUser.email ?? null;
+      if (accountSnapshot.get("email") !== email) {
+        await accountRef.update({ email });
+      }
+      return { uid, email };
+    }));
+
+    return { accounts };
+  },
+);
+
+export const getSignedVerificationDocumentUrl = onCall(
+  {
+    region: "us-central1",
+    secrets: [cloudinaryCloudName, cloudinaryApiKey, cloudinaryApiSecret],
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Sign in to view verification documents.");
+    }
+
+    const userSnapshot = await admin.firestore().collection("users").doc(uid).get();
+    const role = userSnapshot.get("role");
+    const accountStatus = userSnapshot.get("accountStatus");
+    if (
+      !userSnapshot.exists ||
+      (role !== "CUSTOMER" && role !== "TECHNICIAN" && role !== "ADMIN") ||
+      (accountStatus !== "PENDING" &&
+        accountStatus !== "ACTIVE" &&
+        accountStatus !== "SUSPENDED" &&
+        accountStatus !== "DEACTIVATED")
+    ) {
+      throw new HttpsError("permission-denied", "The account is not authorized.");
+    }
+    if (accountStatus === "SUSPENDED" || accountStatus === "DEACTIVATED") {
+      throw new HttpsError("permission-denied", "This account is currently restricted.");
+    }
+
+    const body = (
+      request.data && typeof request.data === "object"
+        ? request.data
+        : {}
+    ) as Record<string, unknown>;
+    try {
+      return await handleGetSignedVerificationUrl(
+        { uid, role, accountStatus },
+        body,
+      );
+    } catch (error) {
+      if (error instanceof HttpError) {
+        const code = error.status === 400
+          ? "invalid-argument"
+          : error.status === 404
+            ? "not-found"
+            : error.status === 403
+              ? "permission-denied"
+              : "internal";
+        throw new HttpsError(code, error.message);
+      }
+      throw error;
+    }
+  },
+);
+
 function getCloudinaryCredentials(): {
   cloudName: string;
   apiKey: string;

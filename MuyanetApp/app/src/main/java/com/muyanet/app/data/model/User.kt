@@ -10,6 +10,7 @@ data class User(
 	val address: String? = null,
 	val photoUrl: String? = null,
 	val createdAtMillis: Long? = null,
-	val updatedAtMillis: Long? = null
+	val updatedAtMillis: Long? = null,
+	val email: String? = null
 )
 

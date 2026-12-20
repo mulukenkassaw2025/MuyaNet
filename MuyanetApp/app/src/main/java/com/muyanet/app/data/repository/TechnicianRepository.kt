@@ -11,16 +11,20 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AdminActivityType
 import com.muyanet.app.data.model.AdminDashboardStats
 import com.muyanet.app.data.model.AdminPlatformActivity
+import com.muyanet.app.data.model.AdminVerificationSubmission
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerAccountDetails
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
+import com.muyanet.app.data.model.MAX_VERIFICATION_REJECTION_REASON_LENGTH
 import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
@@ -70,7 +74,8 @@ data class VerificationDocumentUpload(
 class TechnicianRepository(
     private val auth: FirebaseAuth = FirebaseService.auth,
     private val firestore: FirebaseFirestore = FirebaseService.firestore,
-    private val storageService: CloudinaryStorageService = CloudinaryStorageService(auth)
+    private val storageService: CloudinaryStorageService = CloudinaryStorageService(auth),
+    private val functions: FirebaseFunctions = FirebaseFunctions.getInstance("us-central1")
 ) {
     fun authenticatedEmail(user: User): String? =
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
@@ -581,6 +586,367 @@ class TechnicianRepository(
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
+    }
+
+    suspend fun loadAdminVerificationSubmissions(
+        adminUser: User
+    ): List<AdminVerificationSubmission> {
+        requireAdminSession(adminUser)
+        return try {
+            val requests = firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+                .orderBy("submittedAt", Query.Direction.DESCENDING)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val request = document.data?.let(
+                        UserFirestoreMapper::verificationRequestFromFirestore
+                    ) ?: throw TechnicianOperationException(
+                        "A saved technician verification submission is invalid."
+                    )
+                    if (request.requestId != document.id) {
+                        throw TechnicianOperationException(
+                            "A verification submission does not match its Firestore record."
+                        )
+                    }
+                    request
+                }
+
+            val technicianUids = requests
+                .map(TechnicianVerificationRequest::technicianUid)
+                .distinct()
+            val userDocuments = loadAdminDocuments(USERS_COLLECTION, technicianUids)
+            val profileDocuments = loadAdminDocuments(
+                TECHNICIAN_PROFILES_COLLECTION,
+                technicianUids
+            )
+            requests.map { request ->
+                val userDocument = userDocuments[request.technicianUid]
+                    ?: throw TechnicianOperationException(
+                        "A verification submission references a missing technician account."
+                    )
+                val technician = userDocument.data?.let(UserFirestoreMapper::userFromFirestore)
+                    ?: throw TechnicianOperationException(
+                        "A technician account referenced by a verification submission is invalid."
+                    )
+                if (technician.uid != request.technicianUid ||
+                    technician.role != UserRole.TECHNICIAN
+                ) {
+                    throw TechnicianOperationException(
+                        "A verification submission does not match its technician account."
+                    )
+                }
+                val profileDocument = profileDocuments[request.technicianUid]
+                val profile = profileDocument?.data?.let(
+                    UserFirestoreMapper::technicianProfileFromFirestore
+                )
+                if (profileDocument != null &&
+                    (profile == null || profile.uid != request.technicianUid)
+                ) {
+                    throw TechnicianOperationException(
+                        "A technician profile referenced by a verification submission is invalid."
+                    )
+                }
+                AdminVerificationSubmission(
+                    request = request,
+                    technician = technician,
+                    profile = profile
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun reviewAdminVerificationSubmission(
+        adminUser: User,
+        requestId: String,
+        decision: VerificationStatus,
+        rejectionReason: String? = null
+    ): TechnicianVerificationRequest {
+        requireAdminSession(adminUser)
+        if (requestId.isBlank() || requestId.length > MAX_FILE_NAME_LENGTH) {
+            throw TechnicianOperationException("The selected verification submission is invalid.")
+        }
+        if (decision !in setOf(VerificationStatus.APPROVED, VerificationStatus.REJECTED)) {
+            throw TechnicianOperationException("Choose approve or reject for this submission.")
+        }
+        val normalizedReason = rejectionReason?.trim()
+        if (decision == VerificationStatus.REJECTED &&
+            (normalizedReason.isNullOrBlank() ||
+                normalizedReason.length > MAX_VERIFICATION_REJECTION_REASON_LENGTH)
+        ) {
+            throw TechnicianOperationException(
+                "Enter a rejection reason of no more than $MAX_VERIFICATION_REJECTION_REASON_LENGTH characters."
+            )
+        }
+
+        val requestReference = firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+            .document(requestId)
+        val reviewedAtMillis = System.currentTimeMillis()
+        val reviewReason = if (decision == VerificationStatus.REJECTED) {
+            normalizedReason
+        } else {
+            null
+        }
+        return try {
+            firestore.runTransaction { transaction ->
+                val document = transaction.get(requestReference)
+                val request = document.data?.let(
+                    UserFirestoreMapper::verificationRequestFromFirestore
+                ) ?: throw TechnicianOperationException(
+                    "The selected verification submission no longer exists or is invalid."
+                )
+                if (request.requestId != document.id ||
+                    request.status != VerificationStatus.PENDING
+                ) {
+                    throw TechnicianOperationException(
+                        "This verification submission has already been reviewed."
+                    )
+                }
+
+                transaction.update(
+                    requestReference,
+                    mapOf(
+                        "status" to decision.name,
+                        "rejectionReason" to reviewReason,
+                        "reviewedByUid" to adminUser.uid,
+                        "reviewedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                request.copy(
+                    status = decision,
+                    rejectionReason = reviewReason,
+                    reviewedByUid = adminUser.uid,
+                    reviewedAtMillis = reviewedAtMillis
+                )
+            }.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun loadSignedVerificationDocumentUrl(
+        adminUser: User,
+        requestId: String,
+        storagePath: String
+    ): String {
+        requireAdminSession(adminUser)
+        if (requestId.isBlank() || storagePath.isBlank()) {
+            throw TechnicianOperationException("The verification document reference is invalid.")
+        }
+        return try {
+            val response = functions.getHttpsCallable(SIGNED_VERIFICATION_URL_CALLABLE)
+                .call(mapOf("requestId" to requestId, "storagePath" to storagePath))
+                .await()
+                .data as? Map<*, *>
+                ?: throw TechnicianOperationException(
+                    "The verification document service returned an invalid response."
+                )
+            val url = response["signedUrl"] as? String
+                ?: throw TechnicianOperationException(
+                    "The verification document service returned an invalid URL."
+                )
+            val parsedUrl = Uri.parse(url)
+            if (parsedUrl.scheme != "https" ||
+                parsedUrl.host != "api.cloudinary.com"
+            ) {
+                throw TechnicianOperationException(
+                    "The verification document service returned an unsafe URL."
+                )
+            }
+            url
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private suspend fun loadAdminDocuments(
+        collectionName: String,
+        documentIds: List<String>
+    ): Map<String, DocumentSnapshot> =
+        documentIds.distinct()
+            .chunked(ADMIN_DOCUMENT_LOOKUP_BATCH_SIZE)
+            .flatMap { batch ->
+                firestore.collection(collectionName)
+                    .whereIn(FieldPath.documentId(), batch)
+                    .get()
+                    .await()
+                    .documents
+            }
+            .associateBy { it.id }
+
+    suspend fun loadAdminUsers(adminUser: User): List<User> {
+        requireAdminSession(adminUser)
+        return try {
+            val users = firestore.collection(USERS_COLLECTION)
+                .whereIn(
+                    "role",
+                    listOf(UserRole.CUSTOMER.name, UserRole.TECHNICIAN.name)
+                )
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    val account = document.data?.let(UserFirestoreMapper::userFromFirestore)
+                        ?: throw TechnicianOperationException(
+                            "A saved customer or technician account is invalid."
+                        )
+                    if (account.uid != document.id ||
+                        account.role !in setOf(UserRole.CUSTOMER, UserRole.TECHNICIAN)
+                    ) {
+                        throw TechnicianOperationException(
+                            "A saved account does not match its Firestore record."
+                        )
+                    }
+                    account
+                }
+
+            val missingEmailUids = users
+                .filter { it.email.isNullOrBlank() }
+                .map(User::uid)
+            val resolvedEmails = mutableMapOf<String, String>()
+            missingEmailUids.chunked(ADMIN_EMAIL_SYNC_BATCH_SIZE).forEach { batch ->
+                resolvedEmails.putAll(syncAdminAccountEmails(batch))
+            }
+
+            users.map { account ->
+                account.copy(email = account.email?.takeIf(String::isNotBlank)
+                    ?: resolvedEmails[account.uid])
+            }.sortedBy { it.displayName.lowercase() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun updateAdminManagedAccountStatus(
+        adminUser: User,
+        targetUid: String,
+        newStatus: AccountStatus
+    ) {
+        requireAdminSession(adminUser)
+        if (targetUid.isBlank() || targetUid == adminUser.uid) {
+            throw TechnicianOperationException("Choose a valid customer or technician account.")
+        }
+        if (newStatus !in setOf(AccountStatus.ACTIVE, AccountStatus.DEACTIVATED)) {
+            throw TechnicianOperationException("Only account deactivation or reactivation is supported.")
+        }
+
+        val accountReference = firestore.collection(USERS_COLLECTION).document(targetUid)
+        try {
+            firestore.runTransaction { transaction ->
+                val account = transaction.get(accountReference)
+                if (!account.exists()) {
+                    throw TechnicianOperationException("The selected account no longer exists.")
+                }
+                val role = account.getString("role")
+                if (role != UserRole.CUSTOMER.name && role != UserRole.TECHNICIAN.name) {
+                    throw TechnicianOperationException(
+                        "Only customer and technician accounts can be managed here."
+                    )
+                }
+                val currentStatus = account.getString("accountStatus")
+                    ?.let { status -> AccountStatus.entries.firstOrNull { it.name == status } }
+                    ?: throw TechnicianOperationException(
+                        "The selected account has an invalid status."
+                    )
+                val isAllowedTransition = when (newStatus) {
+                    AccountStatus.DEACTIVATED ->
+                        currentStatus in setOf(
+                            AccountStatus.ACTIVE,
+                            AccountStatus.PENDING,
+                            AccountStatus.SUSPENDED
+                        )
+                    AccountStatus.ACTIVE ->
+                        currentStatus in setOf(
+                            AccountStatus.SUSPENDED,
+                            AccountStatus.DEACTIVATED
+                        )
+                    else -> false
+                }
+                if (!isAllowedTransition) {
+                    throw TechnicianOperationException(
+                        "The account status has changed. Refresh the account and try again."
+                    )
+                }
+
+                transaction.update(
+                    accountReference,
+                    mapOf(
+                        "accountStatus" to newStatus.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                true
+            }.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private suspend fun syncAdminAccountEmails(uids: List<String>): Map<String, String> {
+        val result = functions.getHttpsCallable(ADMIN_ACCOUNT_EMAILS_CALLABLE)
+            .call(mapOf("uids" to uids))
+            .await()
+            .data as? Map<*, *>
+            ?: throw TechnicianOperationException(
+                "The account email service returned an invalid response."
+            )
+        val accounts = result["accounts"] as? List<*>
+            ?: throw TechnicianOperationException(
+                "The account email service returned an invalid response."
+            )
+        val expectedUids = uids.toSet()
+        val resolvedEmails = mutableMapOf<String, String>()
+        val returnedUids = mutableSetOf<String>()
+        accounts.forEach { item ->
+            val account = item as? Map<*, *>
+                ?: throw TechnicianOperationException(
+                    "The account email service returned an invalid account."
+                )
+            val uid = account["uid"] as? String
+                ?: throw TechnicianOperationException(
+                    "The account email service returned an invalid account ID."
+                )
+            if (uid !in expectedUids || !returnedUids.add(uid)) {
+                throw TechnicianOperationException(
+                    "The account email service returned mismatched account details."
+                )
+            }
+            when (val email = account["email"]) {
+                null -> Unit
+                is String -> resolvedEmails[uid] = email
+                else -> throw TechnicianOperationException(
+                    "The account email service returned an invalid email address."
+                )
+            }
+        }
+        if (returnedUids != expectedUids) {
+            throw TechnicianOperationException(
+                "The account email service returned incomplete account details."
+            )
+        }
+        return resolvedEmails
     }
 
     suspend fun loadAdminDashboardStats(user: User): AdminDashboardStats {
@@ -1343,6 +1709,17 @@ class TechnicianRepository(
                 "Your session expired. Sign in again to continue."
             else -> "Firestore could not complete this request (${code.name}). Please try again."
         }
+        is FirebaseFunctionsException -> when (code) {
+            FirebaseFunctionsException.Code.UNAUTHENTICATED ->
+                "Your session expired. Sign in again to continue."
+            FirebaseFunctionsException.Code.PERMISSION_DENIED ->
+                "This administrator request was denied."
+            FirebaseFunctionsException.Code.INVALID_ARGUMENT ->
+                "The verification document request is invalid."
+            FirebaseFunctionsException.Code.NOT_FOUND ->
+                "The verification submission or document no longer exists."
+            else -> "The administrator service could not complete this request."
+        }
         else -> "Something went wrong while completing the technician operation. Please try again."
     }
 
@@ -1361,6 +1738,10 @@ class TechnicianRepository(
         const val MAX_TECHNICIAN_UIDS_PER_REVIEW_QUERY = 30
         const val MAX_PENDING_REVIEWS = 50
         const val ADMIN_DASHBOARD_ACTIVITY_LIMIT = 5
+        const val ADMIN_EMAIL_SYNC_BATCH_SIZE = 100
+        const val ADMIN_DOCUMENT_LOOKUP_BATCH_SIZE = 30
+        const val ADMIN_ACCOUNT_EMAILS_CALLABLE = "syncAdminAccountEmails"
+        const val SIGNED_VERIFICATION_URL_CALLABLE = "getSignedVerificationDocumentUrl"
         const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20

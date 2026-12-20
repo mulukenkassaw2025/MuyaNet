@@ -21,8 +21,8 @@ service bookings, appointments, or payments.
 - Store enum values as uppercase strings matching the Kotlin enum names.
 - Use `null` or omit optional fields; do not use empty strings to mean missing.
 - Keep verification document paths (`public_id`) and metadata in Firestore,
-  never document bytes. Note: unsigned Cloudinary verification uploads do not
-  provide private access control.
+  never document bytes. Verification assets use private Cloudinary delivery and
+  short-lived, authenticated signed URLs for viewing.
 
 ## Collections
 
@@ -57,7 +57,7 @@ field must match.
 | `phoneNumber` | string | Yes for public registration | Contact number, preferably normalized to E.164. |
 | `city` | string | Yes for public registration | Account holder's city. |
 | `address` | string | Yes for public registration | Customer address or technician service address; private to the account holder and admins. |
-| `email` | string | No | Email if collected or provided by the auth provider. |
+| `email` | string | No | Email mirrored from Firebase Authentication; readable by the owner and active admins. |
 | `photoUrl` | string | No | Profile image URL, if available. |
 | `createdAt` | Timestamp | Yes | Account creation time. |
 | `updatedAt` | Timestamp | Yes | Last account update time. |
@@ -68,11 +68,15 @@ public contact number.
 
 Public clients may create only their own `CUSTOMER` or `TECHNICIAN` account
 profiles under the corresponding role/status constraints in
-`MuyanetApp/firestore.rules`. Admin profiles and all role or account-status
-changes must be performed by a trusted provisioning/admin operation. Clients
-must not be allowed to promote themselves to `ADMIN`. Authorization must also
-be enforced by Firebase Security Rules and, where appropriate, trusted
-server-side claims; hiding admin UI is not authorization.
+`MuyanetApp/firestore.rules`. Active admins may change only customer or
+technician `accountStatus` values through the restricted account-management
+rules; they cannot change roles, email addresses, or authentication credentials.
+The `syncAdminAccountEmails` callable mirrors missing email addresses from
+Firebase Authentication into legacy user documents. Admin roles must be
+provisioned by a trusted operation. Clients must not be allowed to promote
+themselves to `ADMIN`. Authorization must also be enforced by Firebase Security
+Rules and, where appropriate, trusted server-side claims; hiding admin UI is
+not authorization.
 
 ### `customerProfiles/{uid}`
 
@@ -192,15 +196,17 @@ Only the owning technician and authorized admins may access request details.
 | `reviewedAt` | Timestamp | No | Decision time. |
 | `rejectionReason` | string | No | User-facing explanation when rejected. |
 
-Store evidence under a Cloudinary `public_id` such as
-`verificationDocuments/{technicianUid}/{requestId}/{fileId}`. Because MuyaNet
-uses unsigned Cloudinary uploads on the Firebase Spark plan, uploaded
-verification assets do not have private access control. Verification
-status is derived from the latest request for each verification
+Store evidence under a private Cloudinary `public_id` such as
+`verificationDocuments/{technicianUid}/{requestId}/{fileId}`. The
+`getSignedVerificationDocumentUrl` callable checks the authenticated account
+and request ownership/admin access before returning a short-lived URL.
+Verification status is derived from the latest request for each verification
 type; no request means `NOT_SUBMITTED`. Technicians can create only `PENDING`
-requests and cannot update or delete submitted requests. An administrator
-controls status changes and rejection feedback. Resubmission creates a new
-request, preserving the previous decision and its evidence.
+requests and cannot update or delete submitted requests. Active administrators
+may review only pending requests, recording their UID and review timestamp.
+Rejections require a non-empty reason of at most 1,000 characters; approvals
+clear the rejection reason. Resubmission creates a new request, preserving the
+previous decision and its evidence.
 
 ### `reviews/{reviewId}`
 

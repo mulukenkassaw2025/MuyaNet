@@ -90,6 +90,7 @@ class AuthRepository(
                 uid = firebaseUser.uid,
                 displayName = displayName.trim(),
                 role = role,
+                email = firebaseUser.email?.trim() ?: email.trim(),
                 accountStatus = if (role == UserRole.TECHNICIAN) {
                     AccountStatus.PENDING
                 } else {
