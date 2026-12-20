@@ -3,13 +3,18 @@
 import android.net.Uri
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.muyanet.app.data.model.AccountStatus
+import com.muyanet.app.data.model.AdminActivityType
+import com.muyanet.app.data.model.AdminDashboardStats
+import com.muyanet.app.data.model.AdminPlatformActivity
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerAccountDetails
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
@@ -40,6 +45,8 @@ import com.muyanet.app.data.remote.FirebaseService
 import com.muyanet.app.data.remote.UserFirestoreMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -575,6 +582,164 @@ class TechnicianRepository(
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
     }
+
+    suspend fun loadAdminDashboardStats(user: User): AdminDashboardStats {
+        requireAdminSession(user)
+        return try {
+            coroutineScope {
+                val customerCount = async {
+                    firestore.collection(USERS_COLLECTION)
+                        .whereEqualTo("role", UserRole.CUSTOMER.name)
+                        .serverCount()
+                }
+                val technicianCount = async {
+                    firestore.collection(USERS_COLLECTION)
+                        .whereEqualTo("role", UserRole.TECHNICIAN.name)
+                        .serverCount()
+                }
+                val approvedTechnicianCount = async {
+                    firestore.collection(USERS_COLLECTION)
+                        .whereEqualTo("role", UserRole.TECHNICIAN.name)
+                        .whereEqualTo("accountStatus", AccountStatus.ACTIVE.name)
+                        .serverCount()
+                }
+                val pendingVerificationCount = async {
+                    firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+                        .whereEqualTo("status", VerificationStatus.PENDING.name)
+                        .serverCount()
+                }
+                val suspendedAccountCount = async {
+                    firestore.collection(USERS_COLLECTION)
+                        .whereIn(
+                            "accountStatus",
+                            listOf(
+                                AccountStatus.SUSPENDED.name,
+                                AccountStatus.DEACTIVATED.name
+                            )
+                        )
+                        .serverCount()
+                }
+                val accountActivities = async { loadRecentAccountActivities() }
+                val verificationActivities = async { loadRecentVerificationActivities() }
+                val reviewActivities = async { loadRecentReviewActivities() }
+
+                AdminDashboardStats(
+                    registeredCustomers = customerCount.await(),
+                    registeredTechnicians = technicianCount.await(),
+                    approvedTechnicians = approvedTechnicianCount.await(),
+                    pendingVerificationSubmissions = pendingVerificationCount.await(),
+                    suspendedOrDeactivatedAccounts = suspendedAccountCount.await(),
+                    recentActivities = (
+                        accountActivities.await() +
+                            verificationActivities.await() +
+                            reviewActivities.await()
+                        )
+                        .sortedByDescending(AdminPlatformActivity::occurredAtMillis)
+                        .take(ADMIN_DASHBOARD_ACTIVITY_LIMIT)
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private suspend fun loadRecentAccountActivities(): List<AdminPlatformActivity> =
+        firestore.collection(USERS_COLLECTION)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(ADMIN_DASHBOARD_ACTIVITY_LIMIT.toLong())
+            .get()
+            .await()
+            .documents
+            .mapNotNull { document ->
+                val role = document.getString("role")
+                    ?.takeIf { it == UserRole.CUSTOMER.name || it == UserRole.TECHNICIAN.name }
+                    ?: return@mapNotNull null
+                val timestamp = document.getTimestamp("createdAt")?.toDate()?.time
+                    ?: return@mapNotNull null
+                val displayName = document.getString("displayName")
+                    ?.takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+                AdminPlatformActivity(
+                    id = "account:${document.id}",
+                    type = AdminActivityType.ACCOUNT,
+                    title = "New ${role.lowercase()} account",
+                    description = displayName,
+                    occurredAtMillis = timestamp
+                )
+            }
+
+    private suspend fun loadRecentVerificationActivities(): List<AdminPlatformActivity> =
+        firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+            .orderBy("submittedAt", Query.Direction.DESCENDING)
+            .limit(ADMIN_DASHBOARD_ACTIVITY_LIMIT.toLong())
+            .get()
+            .await()
+            .documents
+            .mapNotNull { document ->
+                val status = document.getString("status") ?: return@mapNotNull null
+                val verificationType = document.getString("verificationType")
+                    ?.lowercase()
+                    ?.replace('_', ' ')
+                    ?: return@mapNotNull null
+                val technicianUid = document.getString("technicianUid")
+                    ?.takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+                val submittedAt = document.getTimestamp("submittedAt")?.toDate()?.time
+                    ?: return@mapNotNull null
+                val occurredAt = document.getTimestamp("reviewedAt")?.toDate()?.time
+                    ?: submittedAt
+                val title = when (status) {
+                    VerificationStatus.PENDING.name -> "Verification submitted"
+                    VerificationStatus.APPROVED.name -> "Verification approved"
+                    VerificationStatus.REJECTED.name -> "Verification rejected"
+                    else -> return@mapNotNull null
+                }
+                AdminPlatformActivity(
+                    id = "verification:${document.id}",
+                    type = AdminActivityType.VERIFICATION,
+                    title = title,
+                    description = "${verificationType.replaceFirstChar(Char::uppercase)} · Technician $technicianUid",
+                    occurredAtMillis = occurredAt
+                )
+            }
+
+    private suspend fun loadRecentReviewActivities(): List<AdminPlatformActivity> =
+        firestore.collection(REVIEWS_COLLECTION)
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
+            .limit(ADMIN_DASHBOARD_ACTIVITY_LIMIT.toLong())
+            .get()
+            .await()
+            .documents
+            .mapNotNull { document ->
+                val status = document.getString("moderationStatus")
+                    ?: return@mapNotNull null
+                val technicianUid = document.getString("technicianUid")
+                    ?.takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+                val timestamp = document.getTimestamp("updatedAt")?.toDate()?.time
+                    ?: return@mapNotNull null
+                val title = when (status) {
+                    ReviewModerationStatus.PENDING.name -> "Review submitted"
+                    ReviewModerationStatus.APPROVED.name -> "Review approved"
+                    ReviewModerationStatus.REJECTED.name -> "Review rejected"
+                    else -> return@mapNotNull null
+                }
+                val rating = document.getLong("rating")?.let { " · $it/5" }.orEmpty()
+                AdminPlatformActivity(
+                    id = "review:${document.id}",
+                    type = AdminActivityType.REVIEW,
+                    title = title,
+                    description = "Technician $technicianUid$rating",
+                    occurredAtMillis = timestamp
+                )
+            }
+
+    private suspend fun Query.serverCount(): Long =
+        count().get(AggregateSource.SERVER).await().count
 
     suspend fun loadProfile(user: User): TechnicianProfile? {
         requireTechnicianSession(user)
@@ -1195,6 +1360,7 @@ class TechnicianRepository(
         const val MAX_DIRECTORY_PAGE_SIZE = 50
         const val MAX_TECHNICIAN_UIDS_PER_REVIEW_QUERY = 30
         const val MAX_PENDING_REVIEWS = 50
+        const val ADMIN_DASHBOARD_ACTIVITY_LIMIT = 5
         const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
         const val MAX_PROFILE_ITEMS = 20

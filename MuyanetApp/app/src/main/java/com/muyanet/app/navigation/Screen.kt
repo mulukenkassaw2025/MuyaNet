@@ -18,6 +18,8 @@ object Screen {
     const val TechnicianDirectory =
         "$TechnicianDirectoryBase?$TechnicianDirectoryArgCategoryId={$TechnicianDirectoryArgCategoryId}"
     const val Home = "home"
+    const val AdminReviews = "admin/reviews"
+    const val AdminAccount = "admin/account"
 
     fun technicianDirectoryRoute(categoryId: String? = null): String =
         if (categoryId.isNullOrBlank()) {
