@@ -59,6 +59,8 @@ import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.auth.AuthEntryScreen
 import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
+import com.muyanet.app.ui.admin.AdminDashboardScreen
+import com.muyanet.app.ui.admin.AdminReviewModerationScreen
 import com.muyanet.app.ui.components.BottomNavTab
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.FullScreenLoadingState
@@ -118,6 +120,8 @@ fun AppNavigation(
                 val current = navController.currentDestination?.route
                 val target = when {
                     suspended -> Screen.Start
+                    user.role == UserRole.ADMIN &&
+                        current in setOf(Screen.AdminReviews, Screen.AdminAccount) -> current
                     user.role == UserRole.TECHNICIAN &&
                         current !in setOf(
                             Screen.TechnicianProfileSetup,
@@ -145,7 +149,9 @@ fun AppNavigation(
                         Screen.TechnicianProfileEdit,
                         Screen.TechnicianAvailability,
                         Screen.TechnicianPortfolio,
-                        Screen.TechnicianVerification
+                        Screen.TechnicianVerification,
+                        Screen.AdminReviews,
+                        Screen.AdminAccount
                     )
                 ) {
                     navController.navigate(Screen.Start) {
@@ -184,10 +190,29 @@ fun AppNavigation(
                 authState = authState,
                 authRepository = authRepository,
                 technicianRepository = technicianRepository,
+                onOpenAdminReviews = { goTo(Screen.AdminReviews) },
+                onOpenAdminAccount = { goTo(Screen.AdminAccount) },
                 onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) },
                 onManageAvailability = { goTo(Screen.TechnicianAvailability) },
                 onManagePortfolio = { goTo(Screen.TechnicianPortfolio) },
                 onManageVerification = { goTo(Screen.TechnicianVerification) }
+            )
+        }
+        composable(Screen.AdminReviews) {
+            AdminReviewModerationDestination(
+                authState = authState,
+                authRepository = authRepository,
+                repository = technicianRepository,
+                callbacks = startCallbacks,
+                onNavigateBack = navController::navigateUp
+            )
+        }
+        composable(Screen.AdminAccount) {
+            AdminAccountDestination(
+                authState = authState,
+                authRepository = authRepository,
+                repository = technicianRepository,
+                callbacks = startCallbacks
             )
         }
         composable(Screen.TechnicianProfileSetup) {
@@ -477,6 +502,8 @@ private fun HomeScreen(
     authState: AuthState,
     authRepository: AuthRepository,
     technicianRepository: TechnicianRepository,
+    onOpenAdminReviews: () -> Unit,
+    onOpenAdminAccount: () -> Unit,
     onEditTechnicianProfile: () -> Unit = {},
     onManageAvailability: () -> Unit = {},
     onManagePortfolio: () -> Unit = {},
@@ -500,15 +527,87 @@ private fun HomeScreen(
                     repository = technicianRepository,
                     onSignOut = authRepository::signOut
                 )
-                UserRole.ADMIN -> AccountProfileScreen(
+                UserRole.ADMIN -> AdminDashboardScreen(
                     user = user,
                     repository = technicianRepository,
+                    onOpenReviews = onOpenAdminReviews,
+                    onOpenAccount = onOpenAdminAccount,
                     onSignOut = authRepository::signOut
                 )
             }
         }
         AuthState.Loading -> FullScreenLoadingState(message = "Loading…")
         else -> Unit
+    }
+}
+
+@Composable
+private fun AdminReviewModerationDestination(
+    authState: AuthState,
+    authRepository: AuthRepository,
+    repository: TechnicianRepository,
+    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
+    onNavigateBack: () -> Unit
+) {
+    when (authState) {
+        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
+        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
+        is AuthState.ProfileError -> IssueScreen(
+            title = "Profile unavailable",
+            message = authState.message,
+            onSignOut = authRepository::signOut
+        )
+        is AuthState.SignedIn -> {
+            val user = authState.user
+            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
+                AdminReviewModerationScreen(
+                    user = user,
+                    repository = repository,
+                    onNavigateBack = onNavigateBack,
+                    onSignOut = authRepository::signOut
+                )
+            } else {
+                IssueScreen(
+                    title = "Administrator access required",
+                    message = "An active administrator account is required to moderate reviews.",
+                    onSignOut = authRepository::signOut
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminAccountDestination(
+    authState: AuthState,
+    authRepository: AuthRepository,
+    repository: TechnicianRepository,
+    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>
+) {
+    when (authState) {
+        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
+        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
+        is AuthState.ProfileError -> IssueScreen(
+            title = "Profile unavailable",
+            message = authState.message,
+            onSignOut = authRepository::signOut
+        )
+        is AuthState.SignedIn -> {
+            val user = authState.user
+            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
+                AccountProfileScreen(
+                    user = user,
+                    repository = repository,
+                    onSignOut = authRepository::signOut
+                )
+            } else {
+                IssueScreen(
+                    title = "Administrator access required",
+                    message = "An active administrator account is required to view account settings.",
+                    onSignOut = authRepository::signOut
+                )
+            }
+        }
     }
 }
 
