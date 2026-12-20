@@ -151,6 +151,34 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
       }
 
+      function validAdminProfileUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return isOwner(uid)
+          && isAdmin()
+          && resource.data.role == 'ADMIN'
+          && resource.data.accountStatus == 'ACTIVE'
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.accountStatus == resource.data.accountStatus
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'phoneNumber', 'photoUrl', 'updatedAt'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 100
+          && (!changed.hasAny(['phoneNumber'])
+            || request.resource.data.phoneNumber == null
+            || (request.resource.data.phoneNumber is string
+              && request.resource.data.phoneNumber.matches('^[+]?[0-9]{7,20}$')))
+          && (!changed.hasAny(['photoUrl'])
+            || request.resource.data.photoUrl == null
+            || (request.resource.data.photoUrl is string
+              && request.resource.data.photoUrl.matches(
+                '^https://res\\.cloudinary\\.com/[^/]+/image/upload/.*$'
+              )))
+          && request.resource.data.updatedAt == request.time;
+      }
+
       function validOwnerAccountUpdate() {
         return isOwner(uid)
           && resource.data.accountStatus in ['PENDING', 'ACTIVE']
@@ -164,7 +192,9 @@ service cloud.firestore {
 
       allow create: if isOwner(uid) && validPublicUserCreate(uid);
       allow read: if isOwner(uid) || isAdmin();
-      allow update: if validAdminAccountStatusUpdate() || validOwnerAccountUpdate();
+      allow update: if validAdminAccountStatusUpdate()
+        || validAdminProfileUpdate()
+        || validOwnerAccountUpdate();
       allow delete: if isAdmin();
     }
 

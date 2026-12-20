@@ -83,6 +83,109 @@ class TechnicianRepository(
     fun authenticatedEmail(user: User): String? =
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
 
+    suspend fun updateAdminProfileDetails(
+        adminUser: User,
+        displayName: String,
+        phoneNumber: String
+    ) {
+        requireAdminSession(adminUser)
+        val normalizedName = displayName.trim().replace(Regex("\\s+"), " ")
+        val phoneInput = phoneNumber.trim()
+        if (normalizedName.isBlank() ||
+            normalizedName.length > MAX_ADMIN_PROFILE_NAME_LENGTH
+        ) {
+            throw TechnicianOperationException(
+                "Enter a name of 1 to $MAX_ADMIN_PROFILE_NAME_LENGTH characters."
+            )
+        }
+        val normalizedPhone = if (phoneInput.isEmpty()) {
+            null
+        } else {
+            val digits = phoneInput.filter(Char::isDigit)
+            if (!phoneInput.matches(PHONE_REGEX) || digits.length !in 7..20) {
+                throw TechnicianOperationException("Enter a valid phone number.")
+            }
+            (if (phoneInput.startsWith("+")) "+" else "") + digits
+        }
+
+        try {
+            firestore.collection(USERS_COLLECTION)
+                .document(adminUser.uid)
+                .update(
+                    mapOf(
+                        "displayName" to normalizedName,
+                        "phoneNumber" to normalizedPhone,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun updateAdminProfilePhoto(adminUser: User, imageUri: Uri): String {
+        requireAdminSession(adminUser)
+        var uploadedAsset: CloudinaryUploadResult? = null
+        try {
+            uploadedAsset = storageService.uploadProfilePhoto(
+                uri = imageUri,
+                ownerUid = adminUser.uid
+            )
+            val expectedPrefix = "profilePhotos/${adminUser.uid}/profile-"
+            val uploadedUri = Uri.parse(uploadedAsset.secureUrl)
+            if (!uploadedAsset.publicId.startsWith(expectedPrefix) ||
+                uploadedUri.scheme != "https" ||
+                uploadedUri.host != "res.cloudinary.com"
+            ) {
+                throw TechnicianOperationException(
+                    "The image service returned an invalid profile photo."
+                )
+            }
+            firestore.collection(USERS_COLLECTION)
+                .document(adminUser.uid)
+                .update(
+                    mapOf(
+                        "photoUrl" to uploadedAsset.secureUrl,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            return uploadedAsset.secureUrl
+        } catch (error: CancellationException) {
+            uploadedAsset?.deleteToken?.let { token ->
+                withContext(NonCancellable) {
+                    try {
+                        storageService.deleteByToken(token)
+                    } catch (cleanupError: Exception) {
+                        error.addSuppressed(cleanupError)
+                    }
+                }
+            }
+            throw error
+        } catch (error: TechnicianOperationException) {
+            cleanupAdminProfilePhoto(uploadedAsset, error)
+            throw error
+        } catch (error: Exception) {
+            cleanupAdminProfilePhoto(uploadedAsset, error)
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private suspend fun cleanupAdminProfilePhoto(
+        uploadedAsset: CloudinaryUploadResult?,
+        originalError: Exception
+    ) {
+        val token = uploadedAsset?.deleteToken ?: return
+        try {
+            storageService.deleteByToken(token)
+        } catch (cleanupError: Exception) {
+            originalError.addSuppressed(cleanupError)
+        }
+    }
+
     suspend fun updateCustomerAccountDetails(
         user: User,
         details: CustomerAccountDetails
@@ -2018,6 +2121,7 @@ class TechnicianRepository(
         const val ADMIN_DASHBOARD_ACTIVITY_LIMIT = 5
         const val ADMIN_EMAIL_SYNC_BATCH_SIZE = 100
         const val ADMIN_DOCUMENT_LOOKUP_BATCH_SIZE = 30
+        const val MAX_ADMIN_PROFILE_NAME_LENGTH = 100
         const val MAX_SERVICE_CATEGORY_ID_LENGTH = 100
         const val MAX_SERVICE_CATEGORY_ICON_NAME_LENGTH = 40
         const val ADMIN_ACCOUNT_EMAILS_CALLABLE = "syncAdminAccountEmails"

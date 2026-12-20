@@ -71,6 +71,7 @@ import com.muyanet.app.ui.components.MuyaNetBottomBar
 import com.muyanet.app.ui.customer.CustomerFavoritesScreen
 import com.muyanet.app.ui.customer.CustomerHomeScreen
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
+import com.muyanet.app.ui.profile.AdminProfileScreen
 import com.muyanet.app.ui.profile.AccountProfileScreen
 import com.muyanet.app.ui.technician.TechnicianAvailabilityScreen
 import com.muyanet.app.ui.technician.TechnicianDashboardScreen
@@ -227,7 +228,8 @@ fun AppNavigation(
                 authState = authState,
                 authRepository = authRepository,
                 repository = technicianRepository,
-                callbacks = startCallbacks
+                callbacks = startCallbacks,
+                onNavigateBack = navController::navigateUp
             )
         }
         composable(Screen.AdminUsers) {
@@ -738,7 +740,8 @@ private fun AdminAccountDestination(
     authState: AuthState,
     authRepository: AuthRepository,
     repository: TechnicianRepository,
-    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>
+    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
+    onNavigateBack: () -> Unit
 ) {
     when (authState) {
         AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
@@ -751,9 +754,11 @@ private fun AdminAccountDestination(
         is AuthState.SignedIn -> {
             val user = authState.user
             if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
-                AccountProfileScreen(
-                    user = user,
-                    repository = repository,
+                AdminProfileScreen(
+                    adminUser = user,
+                    authRepository = authRepository,
+                    technicianRepository = repository,
+                    onNavigateBack = onNavigateBack,
                     onSignOut = authRepository::signOut
                 )
             } else {

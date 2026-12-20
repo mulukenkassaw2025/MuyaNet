@@ -68,9 +68,12 @@ public contact number.
 
 Public clients may create only their own `CUSTOMER` or `TECHNICIAN` account
 profiles under the corresponding role/status constraints in
-`MuyanetApp/firestore.rules`. Active admins may change only customer or
-technician `accountStatus` values through the restricted account-management
-rules; they cannot change roles, email addresses, or authentication credentials.
+`MuyanetApp/firestore.rules`. Active admins may update their own display name,
+phone number, and profile photo, and may change customer or technician
+`accountStatus` values through the restricted account-management rules. Admins
+cannot modify their own role, account status, or email fields in Firestore.
+Password resets are handled by Firebase Authentication.
+
 The `syncAdminAccountEmails` callable mirrors missing email addresses from
 Firebase Authentication into legacy user documents. Admin roles must be
 provisioned by a trusted operation. Clients must not be allowed to promote
