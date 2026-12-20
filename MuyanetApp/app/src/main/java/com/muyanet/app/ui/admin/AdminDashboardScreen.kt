@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -83,6 +84,7 @@ fun AdminDashboardScreen(
     user: User,
     repository: TechnicianRepository,
     onOpenReviews: () -> Unit,
+    onOpenUsers: () -> Unit,
     onOpenAccount: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -226,6 +228,14 @@ fun AdminDashboardScreen(
                         SectionHeader(
                             title = "Administration",
                             subtitle = "Open available tools to manage platform activity."
+                        )
+                    }
+                    item {
+                        AdminNavigationCard(
+                            title = "User management",
+                            description = "Search accounts and manage access.",
+                            icon = Icons.Rounded.People,
+                            onClick = onOpenUsers
                         )
                     }
                     item {

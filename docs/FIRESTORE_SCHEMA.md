@@ -57,7 +57,7 @@ field must match.
 | `phoneNumber` | string | Yes for public registration | Contact number, preferably normalized to E.164. |
 | `city` | string | Yes for public registration | Account holder's city. |
 | `address` | string | Yes for public registration | Customer address or technician service address; private to the account holder and admins. |
-| `email` | string | No | Email if collected or provided by the auth provider. |
+| `email` | string | No | Email mirrored from Firebase Authentication; readable by the owner and active admins. |
 | `photoUrl` | string | No | Profile image URL, if available. |
 | `createdAt` | Timestamp | Yes | Account creation time. |
 | `updatedAt` | Timestamp | Yes | Last account update time. |
@@ -68,11 +68,15 @@ public contact number.
 
 Public clients may create only their own `CUSTOMER` or `TECHNICIAN` account
 profiles under the corresponding role/status constraints in
-`MuyanetApp/firestore.rules`. Admin profiles and all role or account-status
-changes must be performed by a trusted provisioning/admin operation. Clients
-must not be allowed to promote themselves to `ADMIN`. Authorization must also
-be enforced by Firebase Security Rules and, where appropriate, trusted
-server-side claims; hiding admin UI is not authorization.
+`MuyanetApp/firestore.rules`. Active admins may change only customer or
+technician `accountStatus` values through the restricted account-management
+rules; they cannot change roles, email addresses, or authentication credentials.
+The `syncAdminAccountEmails` callable mirrors missing email addresses from
+Firebase Authentication into legacy user documents. Admin roles must be
+provisioned by a trusted operation. Clients must not be allowed to promote
+themselves to `ADMIN`. Authorization must also be enforced by Firebase Security
+Rules and, where appropriate, trusted server-side claims; hiding admin UI is
+not authorization.
 
 ### `customerProfiles/{uid}`
 

@@ -208,6 +208,52 @@ export const backfillTechnicianDirectoryEligibility = onCall(
   },
 );
 
+export const syncAdminAccountEmails = onCall(
+  { region: "us-central1" },
+  async (request) => {
+    const adminUid = request.auth?.uid;
+    if (!adminUid) {
+      throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+    }
+
+    const database = admin.firestore();
+    const adminSnapshot = await database.collection("users").doc(adminUid).get();
+    if (adminSnapshot.get("role") !== "ADMIN" ||
+      adminSnapshot.get("accountStatus") !== "ACTIVE"
+    ) {
+      throw new HttpsError("permission-denied", "An active administrator is required.");
+    }
+
+    const requestedUids: unknown = request.data?.uids;
+    if (!Array.isArray(requestedUids) ||
+      requestedUids.length < 1 ||
+      requestedUids.length > 100 ||
+      !requestedUids.every((uid) => typeof uid === "string" && SAFE_ID_REGEX.test(uid))
+    ) {
+      throw new HttpsError("invalid-argument", "Provide up to 100 valid account IDs.");
+    }
+
+    const uids = [...new Set(requestedUids as string[])];
+    const accounts = await Promise.all(uids.map(async (uid) => {
+      const accountRef = database.collection("users").doc(uid);
+      const accountSnapshot = await accountRef.get();
+      const role = accountSnapshot.get("role");
+      if (!accountSnapshot.exists || (role !== "CUSTOMER" && role !== "TECHNICIAN")) {
+        throw new HttpsError("not-found", "A requested customer or technician account was not found.");
+      }
+
+      const authUser = await admin.auth().getUser(uid);
+      const email = authUser.email ?? null;
+      if (accountSnapshot.get("email") !== email) {
+        await accountRef.update({ email });
+      }
+      return { uid, email };
+    }));
+
+    return { accounts };
+  },
+);
+
 function getCloudinaryCredentials(): {
   cloudName: string;
   apiKey: string;

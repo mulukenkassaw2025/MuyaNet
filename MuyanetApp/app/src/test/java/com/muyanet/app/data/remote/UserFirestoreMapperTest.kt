@@ -30,6 +30,7 @@ class UserFirestoreMapperTest {
             displayName = "Customer One",
             role = UserRole.CUSTOMER,
             accountStatus = AccountStatus.ACTIVE,
+            email = "customer@example.com",
             phoneNumber = "555-0100",
             city = "Addis Ababa",
             address = "Bole",

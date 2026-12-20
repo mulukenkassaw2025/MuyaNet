@@ -13,7 +13,9 @@ service cloud.firestore {
     function isTechnicianOwner(uid) {
       return isOwner(uid)
         && exists(/databases/$(database)/documents/users/$(uid))
-        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN';
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
+        && get(/databases/$(database)/documents/users/$(uid)).data.accountStatus
+          in ['PENDING', 'ACTIVE'];
     }
 
     function isAdmin() {
@@ -112,7 +114,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'displayName', 'role', 'accountStatus', 'phoneNumber',
           'city', 'address',
-          'photoUrl', 'createdAt', 'updatedAt'
+          'photoUrl', 'createdAt', 'updatedAt', 'email'
         ])
         && data.uid == uid
         && data.displayName is string
@@ -124,6 +126,8 @@ service cloud.firestore {
         && data.address is string
         && data.address.size() > 0
         && data.role in ['CUSTOMER', 'TECHNICIAN']
+        && (!data.keys().hasAny(['email'])
+          || data.email == request.auth.token.email)
         && ((data.role == 'CUSTOMER' && data.accountStatus == 'ACTIVE')
           || (data.role == 'TECHNICIAN' && data.accountStatus == 'PENDING'))
         && data.createdAt is timestamp
@@ -131,13 +135,36 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow create: if isOwner(uid) && validPublicUserCreate(uid);
-      allow read: if isOwner(uid) || isAdmin();
-      allow update: if isAdmin()
-        || (isOwner(uid)
+      function validAdminAccountStatusUpdate() {
+        return isAdmin()
+          && resource.data.role in ['CUSTOMER', 'TECHNICIAN']
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.role == resource.data.role
-          && request.resource.data.accountStatus == resource.data.accountStatus);
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['accountStatus', 'updatedAt'])
+          && (
+            (request.resource.data.accountStatus == 'DEACTIVATED'
+              && resource.data.accountStatus in ['PENDING', 'ACTIVE', 'SUSPENDED'])
+            || (request.resource.data.accountStatus == 'ACTIVE'
+              && resource.data.accountStatus in ['SUSPENDED', 'DEACTIVATED'])
+          )
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      function validOwnerAccountUpdate() {
+        return isOwner(uid)
+          && resource.data.accountStatus in ['PENDING', 'ACTIVE']
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.accountStatus == resource.data.accountStatus
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'phoneNumber', 'city', 'address', 'photoUrl', 'updatedAt'
+          ]);
+      }
+
+      allow create: if isOwner(uid) && validPublicUserCreate(uid);
+      allow read: if isOwner(uid) || isAdmin();
+      allow update: if validAdminAccountStatusUpdate() || validOwnerAccountUpdate();
       allow delete: if isAdmin();
     }
 
