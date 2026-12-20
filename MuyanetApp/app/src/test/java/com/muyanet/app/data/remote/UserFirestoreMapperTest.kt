@@ -6,6 +6,7 @@ import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFavorite
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianVerificationRequest
@@ -94,6 +95,32 @@ class UserFirestoreMapperTest {
         assertEquals(
             image,
             UserFirestoreMapper.portfolioImageFromFirestore(firestoreMap)
+        )
+    }
+
+    @Test
+    fun technicianFavoriteUsesDeterministicCustomerTechnicianId() {
+        val favorite = TechnicianFavorite(
+            customerUid = "customer-123",
+            technicianUid = "technician-456",
+            createdAtMillis = 1_700_000_000_123
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(favorite)
+
+        assertTrue(firestoreMap["createdAt"] is Timestamp)
+        assertEquals(
+            favorite,
+            UserFirestoreMapper.technicianFavoriteFromFirestore(
+                favorite.favoriteId,
+                firestoreMap
+            )
+        )
+        assertNull(
+            UserFirestoreMapper.technicianFavoriteFromFirestore(
+                "another-customer_technician-456",
+                firestoreMap
+            )
         )
     }
 
@@ -190,6 +217,45 @@ class UserFirestoreMapperTest {
 
         assertEquals(ServiceCategory(id = "plumbing", name = "Plumbing"), active)
         assertNull(inactive)
+    }
+
+    @Test
+    fun serviceCategoryMapperReadsOptionalDescriptionAndIconName() {
+        val withIconName = UserFirestoreMapper.serviceCategoryFromFirestore(
+            id = "electrical",
+            data = mapOf(
+                "categoryName" to "Electrical",
+                "description" to "  Wiring and lighting repairs  ",
+                "iconName" to "electrical",
+                "status" to "ACTIVE"
+            )
+        )
+        val withLegacyIconField = UserFirestoreMapper.serviceCategoryFromFirestore(
+            id = "cleaning",
+            data = mapOf(
+                "categoryName" to "Cleaning",
+                "icon" to "cleaning",
+                "status" to "ACTIVE"
+            )
+        )
+
+        assertEquals(
+            ServiceCategory(
+                id = "electrical",
+                name = "Electrical",
+                description = "Wiring and lighting repairs",
+                iconName = "electrical"
+            ),
+            withIconName
+        )
+        assertEquals(
+            ServiceCategory(
+                id = "cleaning",
+                name = "Cleaning",
+                iconName = "cleaning"
+            ),
+            withLegacyIconField
+        )
     }
 
     @Test

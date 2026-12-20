@@ -1,5 +1,6 @@
 package com.muyanet.app.navigation
 
+import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,11 +18,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LockPerson
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -32,12 +35,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.NavHostController
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -55,6 +63,8 @@ import com.muyanet.app.ui.components.BottomNavTab
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.FullScreenLoadingState
 import com.muyanet.app.ui.components.MuyaNetBottomBar
+import com.muyanet.app.ui.customer.CustomerFavoritesScreen
+import com.muyanet.app.ui.customer.CustomerHomeScreen
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
 import com.muyanet.app.ui.profile.AccountProfileScreen
 import com.muyanet.app.ui.technician.TechnicianAvailabilityScreen
@@ -62,10 +72,16 @@ import com.muyanet.app.ui.technician.TechnicianDashboardScreen
 import com.muyanet.app.ui.technician.TechnicianPortfolioScreen
 import com.muyanet.app.ui.technician.TechnicianProfileScreen
 import com.muyanet.app.ui.technician.TechnicianVerificationScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private object CustomerTabRoute {
     const val Explore = "customer/tab/explore"
+    const val Favorites = "customer/tab/favorites"
     const val Account = "customer/tab/account"
+    const val Directory = "customer/directory"
+    const val DirectoryWithCategory = "$Directory?categoryId={categoryId}"
+    const val CategoryIdArgument = "categoryId"
 }
 
 private object TechnicianTabRoute {
@@ -622,8 +638,65 @@ private fun CustomerHomeShell(
     onSignOut: () -> Unit
 ) {
     val tabNavController = rememberNavController()
+    var favoriteTechnicianUids by remember(user.uid) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var isFavoritesLoading by remember(user.uid) { mutableStateOf(true) }
+    var favoriteLoadError by remember(user.uid) { mutableStateOf<String?>(null) }
+    var favoriteActionError by remember(user.uid) { mutableStateOf<String?>(null) }
+    var favoriteUpdatingUids by remember(user.uid) { mutableStateOf<Set<String>>(emptySet()) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun reloadFavorites() {
+        isFavoritesLoading = true
+        favoriteLoadError = null
+        try {
+            favoriteTechnicianUids = repository.loadCustomerFavoriteTechnicianUids(user).toSet()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            favoriteLoadError = error.message ?: "Could not load your favorites."
+        } finally {
+            isFavoritesLoading = false
+        }
+    }
+
+    LaunchedEffect(user.uid) {
+        reloadFavorites()
+    }
+
+    val toggleFavorite: (String) -> Unit = { technicianUid ->
+        if (technicianUid !in favoriteUpdatingUids && !isFavoritesLoading) {
+            val shouldAdd = technicianUid !in favoriteTechnicianUids
+            favoriteUpdatingUids = favoriteUpdatingUids + technicianUid
+            favoriteActionError = null
+            scope.launch {
+                try {
+                    if (shouldAdd) {
+                        repository.addTechnicianFavorite(user, technicianUid)
+                        favoriteTechnicianUids = favoriteTechnicianUids + technicianUid
+                    } else {
+                        repository.removeTechnicianFavorite(user, technicianUid)
+                        favoriteTechnicianUids = favoriteTechnicianUids - technicianUid
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    favoriteActionError = error.message ?: "Could not update your favorites."
+                } finally {
+                    favoriteUpdatingUids = favoriteUpdatingUids - technicianUid
+                }
+            }
+        }
+    }
+
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val selectedTabRoute = if (currentRoute == CustomerTabRoute.DirectoryWithCategory) {
+        CustomerTabRoute.Explore
+    } else {
+        currentRoute
+    }
 
     val tabs = remember {
         listOf(
@@ -632,6 +705,12 @@ private fun CustomerHomeShell(
                 label = "Explore",
                 selectedIcon = Icons.Rounded.Explore,
                 unselectedIcon = Icons.Outlined.Explore
+            ),
+            BottomNavTab(
+                route = CustomerTabRoute.Favorites,
+                label = "Favorites",
+                selectedIcon = Icons.Rounded.Favorite,
+                unselectedIcon = Icons.Outlined.FavoriteBorder
             ),
             BottomNavTab(
                 route = CustomerTabRoute.Account,
@@ -648,7 +727,7 @@ private fun CustomerHomeShell(
         bottomBar = {
             MuyaNetBottomBar(
                 tabs = tabs,
-                currentRoute = currentRoute,
+                currentRoute = selectedTabRoute,
                 onTabSelected = { tab -> navigateToTab(tabNavController, tab.route) }
             )
         }
@@ -663,9 +742,55 @@ private fun CustomerHomeShell(
             exitTransition = { fadeOut(tween(140)) }
         ) {
             composable(CustomerTabRoute.Explore) {
+                CustomerHomeScreen(
+                    user = user,
+                    repository = repository,
+                    onCategorySelected = { category ->
+                        tabNavController.navigate(
+                            "${CustomerTabRoute.Directory}?${CustomerTabRoute.CategoryIdArgument}=${Uri.encode(category.id)}"
+                        )
+                    },
+                    onBrowseAllTechnicians = {
+                        tabNavController.navigate(CustomerTabRoute.Directory)
+                    },
+                    onSignOut = onSignOut
+                )
+            }
+            composable(
+                route = CustomerTabRoute.DirectoryWithCategory,
+                arguments = listOf(
+                    navArgument(CustomerTabRoute.CategoryIdArgument) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { entry ->
                 TechnicianDirectoryScreen(
                     user = user,
-                    repository = repository
+                    repository = repository,
+                    favoriteTechnicianUids = favoriteTechnicianUids,
+                    isFavoritesLoading = isFavoritesLoading,
+                    favoriteUpdatingUids = favoriteUpdatingUids,
+                    favoriteError = favoriteActionError,
+                    onToggleFavorite = toggleFavorite,
+                    initialCategoryId = entry.arguments?.getString(
+                        CustomerTabRoute.CategoryIdArgument
+                    ),
+                    onNavigateBack = { tabNavController.popBackStack() }
+                )
+            }
+            composable(CustomerTabRoute.Favorites) {
+                CustomerFavoritesScreen(
+                    user = user,
+                    repository = repository,
+                    favoriteTechnicianUids = favoriteTechnicianUids,
+                    isFavoritesLoading = isFavoritesLoading,
+                    favoriteLoadError = favoriteLoadError,
+                    favoriteUpdatingUids = favoriteUpdatingUids,
+                    favoriteActionError = favoriteActionError,
+                    onReloadFavorites = { scope.launch { reloadFavorites() } },
+                    onToggleFavorite = toggleFavorite
                 )
             }
             composable(CustomerTabRoute.Account) {

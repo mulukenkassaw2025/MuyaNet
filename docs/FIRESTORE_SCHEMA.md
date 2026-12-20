@@ -108,12 +108,29 @@ documents or reviewer-only notes.
 | `telegramUsername` | string | No | Public Telegram username without the leading `@`. |
 | `availabilityStatus` | string enum | Yes | `AVAILABLE`, `BUSY`, or `OFF_DUTY`; newly registered technicians default to `OFF_DUTY`. Customer discovery filters and sorts profiles using this field. |
 | `workingHours` | array of maps | Yes | Each entry: `{dayOfWeek: string, startLocalTime: string, endLocalTime: string}`. Days use uppercase weekday names and times use 24-hour `HH:mm` local time. Available or Busy technicians must have at least one valid working day; Off Duty technicians may have an empty list. |
+| `isDiscoverable` | boolean | Server-managed | True only when the technician profile is complete, the account status is `ACTIVE`, and the latest Identity and Professional verification requests are both `APPROVED`. Clients cannot set or change this field. |
 | `createdAt` | Timestamp | Yes | Profile creation time. |
 | `updatedAt` | Timestamp | Yes | Last profile update time. |
 
 The technician dashboard derives its average rating and review count from
 approved `reviews`. These aggregate values are not stored in the technician
 profile or accepted from client writes.
+
+### `favorites/{customerUid}_{technicianUid}`
+
+One deterministic document per customer-technician pair prevents duplicate
+favorites.
+
+| Field | Firestore type | Required | Meaning |
+| --- | --- | --- | --- |
+| `customerUid` | string | Yes | UID of the active customer who saved the technician. |
+| `technicianUid` | string | Yes | UID of the discoverable technician. |
+| `createdAt` | Timestamp | Yes | Time the favorite was created. |
+
+Customers may read and delete only their own favorites. Creating duplicates is
+idempotent; favorite records cannot be updated. Customer favorites list the
+saved technician UIDs and fetch profiles only while those technicians remain
+discoverable.
 
 ### `technicianProfiles/{uid}/portfolioImages/{imageId}`
 
@@ -144,9 +161,18 @@ Categories are maintained by admins. Use stable, readable IDs such as
 | `categoryName` | string | Yes | Default-language category name. |
 | `categoryNameAm` | string | No | Amharic category name. |
 | `description` | string | No | Short category description. |
+| `iconName` | string | No | Optional icon identifier used by the app. |
 | `status` | string enum | Yes | `ACTIVE` or `INACTIVE`. |
 | `createdAt` | Timestamp | Yes | Creation time. |
 | `updatedAt` | Timestamp | Yes | Last update time. |
+
+To populate a new project with starter categories, run
+`npm run seed:categories -- --project YOUR_FIREBASE_PROJECT_ID` from
+`MuyanetApp/functions` using Firebase Admin Application Default Credentials.
+The seeder creates missing documents only and leaves existing categories
+unchanged. Starter IDs include `plumbing`, `electrical`, `carpentry`,
+`cleaning`, `painting`, `hvac`, `appliance-repair`, `masonry`, `automotive`,
+`it`, `security`, and `gardening`.
 
 ### `verificationRequests/{requestId}`
 
@@ -191,16 +217,19 @@ that attestation as an independently verified booking.
 | `qualityOfWork` | integer | No | Score from 1 to 5. |
 | `punctuality` | integer | No | Score from 1 to 5. |
 | `priceFairness` | integer | No | Score from 1 to 5. |
-| `comment` | string | No | Written feedback. |
+| `comment` | string | No | Optional written feedback, limited to 1,000 characters. |
 | `moderationStatus` | string enum | Yes | `PENDING`, `APPROVED`, or `REJECTED`. |
 | `createdAt` | Timestamp | Yes | Submission time. |
 | `updatedAt` | Timestamp | Yes | Last moderation/edit time. |
+| `reviewedByUid` | string | No | Admin UID that made the latest moderation decision. |
+| `reviewedAt` | Timestamp | No | Time of the latest moderation decision. |
 
-The proposal currently limits reviews to one per customer-technician pair.
-Confirm this rule with the team before implementation; if approved, use a
-deterministic ID derived from both UIDs to enforce the pair at the document
-level. If repeat reviews are allowed, keep generated IDs and define a separate
-duplicate policy.
+The implementation limits reviews to one per customer-technician pair using
+`{customerUid}_{technicianUid}` as the document ID. Customers may edit or delete
+their review; each edit returns it to `PENDING` moderation. Customers must
+attest that they received service, but this is not independently verified.
+Only approved reviews are visible to other customers or included in technician
+rating averages. Administrators may approve or reject pending reviews.
 
 ### `favorites/{customerUid}_{technicianUid}`
 
@@ -263,9 +292,9 @@ proposal.
 
 ## Access and privacy requirements
 
-- Customers may read active technician profiles, active categories, and
-  approved reviews. They may create their own favorites, reviews, and
-  complaints, but may not approve or moderate them.
+- Customers may read technician profiles only when `isDiscoverable` is true,
+  active categories, and approved reviews. They may create their own favorites,
+  reviews, and complaints, but may not approve or moderate them.
 - Technicians may edit their own permitted public profile fields and submit
   verification requests. They may read their own verification status and
   feedback; they cannot read another technician's private evidence or dashboard
@@ -281,7 +310,10 @@ proposal.
   requires it. The initial product scope does not include booking a technician.
 
 These are schema-level requirements; they must be enforced by Firestore and
-Storage Security Rules, not only by app UI checks.
+Storage Security Rules, not only by app UI checks. Cloud Functions maintain
+`technicianProfiles/{uid}.isDiscoverable` when account, profile, or verification
+data changes. After deploying the function, an active administrator must invoke
+`backfillTechnicianDirectoryEligibility` once to initialize existing profiles.
 
 ## Team review checklist
 
@@ -306,7 +338,11 @@ The Kotlin models currently define `User`, `CustomerProfile`, and
 `TechnicianProfile`, and `UserFirestoreMapper` maps those models. The technician
 profile mapper stores `serviceArea` as a map containing `city` and `kebele`,
 and stores working schedules as weekday/time maps. The profile screen and
-Firestore rules validate availability status and working-hour entries. The
-technician dashboard reads reviews for the signed-in technician and derives
-rating totals from approved reviews. Other proposed collections and fields in
-this document may not yet be implemented.
+Firestore rules validate availability status and working-hour entries. Cloud
+Functions maintain the server-managed discovery flag; the customer directory
+pages discoverable profiles and derives displayed ratings from approved
+reviews. Customer reviews use deterministic customer-technician IDs; edits
+return them to moderation, and active admins moderate them from the account
+screen. Customers save technicians in deterministic `favorites` documents,
+which are shared across Explore and the Favorites tab. Other proposed
+collections and fields in this document may not yet be implemented.

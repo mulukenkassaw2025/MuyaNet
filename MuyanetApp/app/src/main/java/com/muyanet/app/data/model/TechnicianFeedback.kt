@@ -6,6 +6,8 @@ enum class ReviewModerationStatus {
     REJECTED
 }
 
+const val MAX_REVIEW_COMMENT_LENGTH = 1000
+
 data class TechnicianReview(
     val reviewId: String,
     val customerUid: String,
@@ -14,7 +16,8 @@ data class TechnicianReview(
     val rating: Int,
     val comment: String?,
     val moderationStatus: ReviewModerationStatus,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long = createdAtMillis
 )
 
 class TechnicianFeedback private constructor(

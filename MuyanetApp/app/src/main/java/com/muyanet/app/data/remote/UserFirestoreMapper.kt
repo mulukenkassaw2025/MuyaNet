@@ -2,6 +2,7 @@ package com.muyanet.app.data.remote
 
 import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
+import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AvailabilityStatus
@@ -10,6 +11,7 @@ import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianReview
+import com.muyanet.app.data.model.TechnicianFavorite
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.TechnicianVerificationRequest
@@ -165,6 +167,31 @@ object UserFirestoreMapper {
         )
     }
 
+    fun toFirestoreMap(favorite: TechnicianFavorite): Map<String, Any?> = mapOf(
+        "customerUid" to favorite.customerUid,
+        "technicianUid" to favorite.technicianUid,
+        "createdAt" to favorite.createdAtMillis.toTimestamp()
+    )
+
+    fun technicianFavoriteFromFirestore(
+        favoriteId: String,
+        data: Map<String, Any?>
+    ): TechnicianFavorite? {
+        val customerUid = (data["customerUid"] as? String)?.takeIf(String::isNotBlank)
+            ?: return null
+        val technicianUid = (data["technicianUid"] as? String)?.takeIf(String::isNotBlank)
+            ?: return null
+        if (favoriteId != "${customerUid}_$technicianUid" || customerUid == technicianUid) {
+            return null
+        }
+        val createdAtMillis = data["createdAt"].toEpochMillis() ?: return null
+        return TechnicianFavorite(
+            customerUid = customerUid,
+            technicianUid = technicianUid,
+            createdAtMillis = createdAtMillis
+        )
+    }
+
     fun toFirestoreMap(request: TechnicianVerificationRequest): Map<String, Any?> = mapOf(
         "requestId" to request.requestId,
         "technicianUid" to request.technicianUid,
@@ -232,13 +259,15 @@ object UserFirestoreMapper {
         if (ratingNumber.toDouble() != rating.toDouble() || rating !in 1..5) return null
         val comment = when (val value = data["comment"]) {
             null -> null
-            is String -> value
+            is String -> value.takeIf {
+                it.isNotBlank() && it.length <= MAX_REVIEW_COMMENT_LENGTH
+            } ?: return null
             else -> return null
         }
         val moderationStatus = data["moderationStatus"]
             .enumValue<ReviewModerationStatus>() ?: return null
         val createdAtMillis = data["createdAt"].toEpochMillis() ?: return null
-        if (data["updatedAt"].toEpochMillis() == null) return null
+        val updatedAtMillis = data["updatedAt"].toEpochMillis() ?: return null
 
         return TechnicianReview(
             reviewId = id,
@@ -248,9 +277,21 @@ object UserFirestoreMapper {
             rating = rating,
             comment = comment,
             moderationStatus = moderationStatus,
-            createdAtMillis = createdAtMillis
+            createdAtMillis = createdAtMillis,
+            updatedAtMillis = updatedAtMillis
         )
     }
+
+    fun toFirestoreMap(review: TechnicianReview): Map<String, Any?> = mapOf(
+        "customerUid" to review.customerUid,
+        "technicianUid" to review.technicianUid,
+        "customerAttestedService" to review.customerAttestedService,
+        "rating" to review.rating,
+        "comment" to review.comment,
+        "moderationStatus" to review.moderationStatus.name,
+        "createdAt" to review.createdAtMillis.toTimestamp(),
+        "updatedAt" to review.updatedAtMillis.toTimestamp()
+    )
 
     fun serviceCategoryFromFirestore(
         id: String,
@@ -259,10 +300,15 @@ object UserFirestoreMapper {
         val name = (data["categoryName"] as? String)?.trim()?.takeIf(String::isNotEmpty)
             ?: return null
         if (data["status"] != "ACTIVE") return null
+        val description = (data["description"] as? String)?.trim()?.takeIf(String::isNotEmpty)
+        val iconName = ((data["iconName"] as? String) ?: (data["icon"] as? String))
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
         return ServiceCategory(
             id = id,
             name = name,
-            description = data["description"] as? String
+            description = description,
+            iconName = iconName
         )
     }
 

@@ -1,5 +1,7 @@
 ﻿package com.muyanet.app.navigation
 
+import android.net.Uri
+
 object Screen {
     const val Start = "start"
     const val SignIn = "auth/sign-in"
@@ -11,5 +13,16 @@ object Screen {
     const val TechnicianAvailability = "technician/availability"
     const val TechnicianPortfolio = "technician/portfolio"
     const val TechnicianVerification = "technician/verification"
+    const val TechnicianDirectoryBase = "customer/technicians"
+    const val TechnicianDirectoryArgCategoryId = "categoryId"
+    const val TechnicianDirectory =
+        "$TechnicianDirectoryBase?$TechnicianDirectoryArgCategoryId={$TechnicianDirectoryArgCategoryId}"
     const val Home = "home"
+
+    fun technicianDirectoryRoute(categoryId: String? = null): String =
+        if (categoryId.isNullOrBlank()) {
+            TechnicianDirectoryBase
+        } else {
+            "$TechnicianDirectoryBase?$TechnicianDirectoryArgCategoryId=${Uri.encode(categoryId)}"
+        }
 }

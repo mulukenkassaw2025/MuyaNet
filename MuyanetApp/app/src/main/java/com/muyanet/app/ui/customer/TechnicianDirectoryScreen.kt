@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Engineering
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -33,14 +34,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
+import com.muyanet.app.data.model.TechnicianFeedback
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
+import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.CustomTextField
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.ErrorStateView
+import com.muyanet.app.ui.components.FeedbackMessage
+import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
@@ -53,15 +59,35 @@ import kotlinx.coroutines.launch
 fun TechnicianDirectoryScreen(
     user: User,
     repository: TechnicianRepository,
+    initialCategoryId: String? = null,
+    onNavigateBack: (() -> Unit)? = null,
+    favoriteTechnicianUids: Set<String> = emptySet(),
+    isFavoritesLoading: Boolean = false,
+    favoriteUpdatingUids: Set<String> = emptySet(),
+    favoriteError: String? = null,
+    onToggleFavorite: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var profiles by remember(user.uid) { mutableStateOf(emptyList<TechnicianProfile>()) }
     var categories by remember(user.uid) { mutableStateOf(emptyList<ServiceCategory>()) }
+    var feedbackByTechnician by remember(user.uid) {
+        mutableStateOf<Map<String, TechnicianFeedback>>(emptyMap())
+    }
     var isLoading by remember(user.uid) { mutableStateOf(true) }
+    var isLoadingMore by remember(user.uid) { mutableStateOf(false) }
     var loadError by remember(user.uid) { mutableStateOf<String?>(null) }
+    var loadMoreError by remember(user.uid) { mutableStateOf<String?>(null) }
+    var lastDocument by remember(user.uid) {
+        mutableStateOf<DocumentSnapshot?>(null)
+    }
+    var hasMore by remember(user.uid) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(user.uid) { mutableStateOf("") }
+    var cityFilter by rememberSaveable(user.uid) { mutableStateOf("") }
+    var kebeleFilter by rememberSaveable(user.uid) { mutableStateOf("") }
     var availabilityFilterName by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
-    var selectedCategoryId by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
+    var selectedCategoryId by rememberSaveable(user.uid, initialCategoryId) {
+        mutableStateOf(initialCategoryId)
+    }
     var selectedProfile by remember(user.uid) { mutableStateOf<TechnicianProfile?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -72,15 +98,55 @@ fun TechnicianDirectoryScreen(
     suspend fun reloadDirectory() {
         isLoading = true
         loadError = null
+        loadMoreError = null
+        profiles = emptyList()
+        categories = emptyList()
+        feedbackByTechnician = emptyMap()
+        lastDocument = null
+        hasMore = false
         try {
             categories = repository.loadServiceCategories(user)
-            profiles = repository.loadPublicTechnicianProfiles(user)
+            val page = repository.loadPublicTechnicianProfilePage(user)
+            val feedback = repository.loadApprovedTechnicianFeedback(
+                user,
+                page.profiles.map(TechnicianProfile::uid)
+            )
+            profiles = page.profiles
+            feedbackByTechnician = feedback
+            lastDocument = page.lastDocument
+            hasMore = page.hasMore
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             loadError = error.message ?: "Could not load technicians."
         } finally {
             isLoading = false
+        }
+    }
+
+    suspend fun loadMoreDirectory() {
+        if (!hasMore || isLoading || isLoadingMore) return
+        isLoadingMore = true
+        loadMoreError = null
+        try {
+            val page = repository.loadPublicTechnicianProfilePage(
+                user = user,
+                lastDocument = lastDocument
+            )
+            val feedback = repository.loadApprovedTechnicianFeedback(
+                user,
+                page.profiles.map(TechnicianProfile::uid)
+            )
+            profiles = (profiles + page.profiles).distinctBy(TechnicianProfile::uid)
+            feedbackByTechnician = feedbackByTechnician + feedback
+            lastDocument = page.lastDocument
+            hasMore = page.hasMore
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            loadMoreError = error.message ?: "Could not load more technicians."
+        } finally {
+            isLoadingMore = false
         }
     }
 
@@ -94,39 +160,43 @@ fun TechnicianDirectoryScreen(
 
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
     val query = searchQuery.trim()
-    val visibleProfiles = remember(profiles, categoriesById, availabilityFilter, selectedCategoryId, query) {
-        profiles.filter { profile ->
-            val matchesAvailability =
-                availabilityFilter == null || profile.availabilityStatus == availabilityFilter
-            val matchesCategory =
-                selectedCategoryId == null || selectedCategoryId in profile.serviceCategoryIds
-            val searchableText = buildString {
-                append(profile.displayName.orEmpty())
-                append(' ')
-                append(profile.biography.orEmpty())
-                append(' ')
-                append(profile.serviceArea?.city.orEmpty())
-                append(' ')
-                append(profile.serviceArea?.kebele.orEmpty())
-                profile.serviceCategoryIds.forEach { categoryId ->
-                    append(' ')
-                    append(categoriesById[categoryId]?.name ?: categoryId)
-                }
-                profile.skills.forEach { skill ->
-                    append(' ')
-                    append(skill)
-                }
-            }
-            matchesAvailability && matchesCategory &&
-                (query.isEmpty() || searchableText.contains(query, ignoreCase = true))
-        }
+    val visibleProfiles = remember(
+        profiles,
+        categoriesById,
+        availabilityFilter,
+        selectedCategoryId,
+        searchQuery,
+        cityFilter,
+        kebeleFilter
+    ) {
+        filterTechnicianProfiles(
+            profiles = profiles,
+            categoriesById = categoriesById,
+            availability = availabilityFilter,
+            categoryId = selectedCategoryId,
+            searchQuery = searchQuery,
+            cityFilter = cityFilter,
+            kebeleFilter = kebeleFilter
+        )
     }
 
-    val hasActiveFilters = query.isNotEmpty() || availabilityFilter != null || selectedCategoryId != null
+    val hasActiveFilters = query.isNotEmpty() ||
+        cityFilter.isNotBlank() ||
+        kebeleFilter.isNotBlank() ||
+        availabilityFilter != null ||
+        selectedCategoryId != null
+    val clearFilters: () -> Unit = {
+        searchQuery = ""
+        cityFilter = ""
+        kebeleFilter = ""
+        availabilityFilterName = null
+        selectedCategoryId = null
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         MuyaNetTopBar(
             title = "Find a Technician",
+            onNavigateBack = onNavigateBack,
             subtitle = listOfNotNull(
                 user.displayName.takeIf(String::isNotBlank),
                 user.city?.takeIf(String::isNotBlank)
@@ -134,7 +204,7 @@ fun TechnicianDirectoryScreen(
             actions = {
                 IconButton(
                     onClick = { scope.launch { reloadDirectory() } },
-                    enabled = !isLoading
+                    enabled = !isLoading && !isLoadingMore
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
@@ -149,12 +219,17 @@ fun TechnicianDirectoryScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            favoriteError?.let { message ->
+                item(key = "favorite_error") {
+                    FeedbackMessage(message = message, type = FeedbackType.ERROR)
+                }
+            }
             item(key = "search") {
                 CustomTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     label = "Search technicians",
-                    placeholder = "Service, skill, name, or city",
+                    placeholder = "Technician name or service",
                     leadingIcon = Icons.Rounded.Search,
                     trailingContent = if (searchQuery.isNotEmpty()) {
                         {
@@ -167,6 +242,30 @@ fun TechnicianDirectoryScreen(
                         }
                     } else null
                 )
+            }
+
+            item(key = "location_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Location",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    CustomTextField(
+                        value = cityFilter,
+                        onValueChange = { cityFilter = it },
+                        label = "City",
+                        placeholder = "Filter by city",
+                        leadingIcon = Icons.Rounded.LocationOn
+                    )
+                    CustomTextField(
+                        value = kebeleFilter,
+                        onValueChange = { kebeleFilter = it },
+                        label = "Kebele",
+                        placeholder = "Filter by Kebele",
+                        leadingIcon = Icons.Rounded.LocationOn
+                    )
+                }
             }
 
             if (categories.isNotEmpty()) {
@@ -261,25 +360,30 @@ fun TechnicianDirectoryScreen(
                 profiles.isEmpty() -> item(key = "empty_all") {
                     EmptyStateView(
                         icon = Icons.Rounded.Engineering,
-                        title = "No technicians listed yet",
-                        message = "Complete technician profiles will appear here once technicians set up their profiles.",
-                        actionLabel = "Refresh",
-                        onAction = { scope.launch { reloadDirectory() } }
+                        title = "No approved technicians available",
+                        message = "Technicians appear here after their account is active and both verification checks are approved.",
+                        actionLabel = if (hasActiveFilters) "Clear filters" else "Refresh",
+                        onAction = if (hasActiveFilters) {
+                            clearFilters
+                        } else {
+                            {
+                                scope.launch { reloadDirectory() }
+                                Unit
+                            }
+                        }
                     )
                 }
                 visibleProfiles.isEmpty() -> item(key = "empty_filtered") {
                     EmptyStateView(
                         icon = Icons.Rounded.SearchOff,
                         title = "No matching technicians",
-                        message = "Try adjusting your search keywords, service category, or availability filter.",
+                        message = if (hasMore) {
+                            "No matches on the loaded page. Load more technicians or adjust your filters."
+                        } else {
+                            "Try adjusting your search, service category, city, Kebele, or availability filters."
+                        },
                         actionLabel = if (hasActiveFilters) "Clear filters" else null,
-                        onAction = if (hasActiveFilters) {
-                            {
-                                searchQuery = ""
-                                availabilityFilterName = null
-                                selectedCategoryId = null
-                            }
-                        } else null
+                        onAction = if (hasActiveFilters) clearFilters else null
                     )
                 }
                 else -> {
@@ -292,18 +396,12 @@ fun TechnicianDirectoryScreen(
                             SectionHeader(
                                 title = "Technicians",
                                 subtitle = if (hasActiveFilters) {
-                                    "Showing ${visibleProfiles.size} of ${profiles.size} technicians"
+                                    "Showing ${visibleProfiles.size} of ${profiles.size} loaded technicians"
                                 } else {
-                                    "${visibleProfiles.size} verified-ready professionals"
+                                    "${visibleProfiles.size} approved professionals loaded"
                                 },
                                 actionText = if (hasActiveFilters) "Reset" else null,
-                                onActionClick = if (hasActiveFilters) {
-                                    {
-                                        searchQuery = ""
-                                        availabilityFilterName = null
-                                        selectedCategoryId = null
-                                    }
-                                } else null
+                                onActionClick = if (hasActiveFilters) clearFilters else null
                             )
                         }
                     }
@@ -311,9 +409,38 @@ fun TechnicianDirectoryScreen(
                         TechnicianCard(
                             profile = profile,
                             categoriesById = categoriesById,
+                            feedback = feedbackByTechnician[profile.uid],
+                            isFavorite = profile.uid in favoriteTechnicianUids,
+                            isFavoriteUpdating = isFavoritesLoading ||
+                                profile.uid in favoriteUpdatingUids,
+                            onToggleFavorite = { onToggleFavorite(profile.uid) },
                             onClick = { selectedProfile = profile }
                         )
                     }
+                }
+            }
+
+            if (loadMoreError != null) {
+                item(key = "load_more_error") {
+                    FeedbackMessage(
+                        message = loadMoreError!!,
+                        type = FeedbackType.ERROR
+                    )
+                }
+            }
+
+            if (hasMore) {
+                item(key = "load_more") {
+                    CustomButton(
+                        text = if (loadMoreError == null) {
+                            "Load more technicians"
+                        } else {
+                            "Retry loading technicians"
+                        },
+                        onClick = { scope.launch { loadMoreDirectory() } },
+                        loading = isLoadingMore,
+                        fullWidth = true
+                    )
                 }
             }
         }
@@ -325,6 +452,14 @@ fun TechnicianDirectoryScreen(
             profile = profile,
             categoriesById = categoriesById,
             repository = repository,
+            feedback = feedbackByTechnician[profile.uid],
+            onFeedbackChanged = { updatedFeedback ->
+                feedbackByTechnician = feedbackByTechnician + (profile.uid to updatedFeedback)
+            },
+            isFavorite = profile.uid in favoriteTechnicianUids,
+            isFavoriteUpdating = isFavoritesLoading ||
+                profile.uid in favoriteUpdatingUids,
+            onToggleFavorite = { onToggleFavorite(profile.uid) },
             onDismiss = { selectedProfile = null }
         )
     }
