@@ -93,7 +93,7 @@ fun AuthEntryScreen(
                 CustomButton(
                     text = "Sign in to your account",
                     onClick = onSignIn,
-                    leadingIcon = Icons.AutoMirrored.Rounded.Login,
+//                    leadingIcon = Icons.AutoMirrored.Rounded.Login,
                     fullWidth = true
                 )
 
@@ -122,13 +122,13 @@ fun AuthEntryScreen(
                 RoleOptionCard(
                     icon = Icons.Rounded.PersonSearch,
                     title = "Register as a Customer",
-                    description = "Browse technicians, compare skills, and connect directly.",
+                    description = "Browse technicians",
                     onClick = onRegisterCustomer
                 )
                 RoleOptionCard(
                     icon = Icons.Rounded.Build,
                     title = "Register as a Technician",
-                    description = "Showcase your services, availability, and work portfolio.",
+                    description = "Showcase your services",
                     onClick = onRegisterTechnician
                 )
             }
