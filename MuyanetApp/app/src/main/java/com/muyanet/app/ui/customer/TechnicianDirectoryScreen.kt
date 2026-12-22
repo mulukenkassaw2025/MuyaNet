@@ -8,21 +8,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Engineering
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.muyanet.app.data.model.AvailabilityStatus
@@ -42,19 +46,18 @@ import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.components.CustomButton
-import com.muyanet.app.ui.components.CustomTextField
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.ErrorStateView
 import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
-import com.muyanet.app.ui.components.MuyaNetTopBar
-import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.TechnicianCard
 import com.muyanet.app.ui.components.TechnicianDetailBottomSheet
+import com.muyanet.app.ui.theme.BrandPrimary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TechnicianDirectoryScreen(
     user: User,
@@ -77,9 +80,7 @@ fun TechnicianDirectoryScreen(
     var isLoadingMore by remember(user.uid) { mutableStateOf(false) }
     var loadError by remember(user.uid) { mutableStateOf<String?>(null) }
     var loadMoreError by remember(user.uid) { mutableStateOf<String?>(null) }
-    var lastDocument by remember(user.uid) {
-        mutableStateOf<DocumentSnapshot?>(null)
-    }
+    var lastDocument by remember(user.uid) { mutableStateOf<DocumentSnapshot?>(null) }
     var hasMore by remember(user.uid) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(user.uid) { mutableStateOf("") }
     var cityFilter by rememberSaveable(user.uid) { mutableStateOf("") }
@@ -89,6 +90,7 @@ fun TechnicianDirectoryScreen(
         mutableStateOf(initialCategoryId)
     }
     var selectedProfile by remember(user.uid) { mutableStateOf<TechnicianProfile?>(null) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val availabilityFilter = availabilityFilterName?.let { name ->
@@ -108,8 +110,7 @@ fun TechnicianDirectoryScreen(
             categories = repository.loadServiceCategories(user)
             val page = repository.loadPublicTechnicianProfilePage(user)
             val feedback = repository.loadApprovedTechnicianFeedback(
-                user,
-                page.profiles.map(TechnicianProfile::uid)
+                user, page.profiles.map(TechnicianProfile::uid)
             )
             profiles = page.profiles
             feedbackByTechnician = feedback
@@ -129,13 +130,9 @@ fun TechnicianDirectoryScreen(
         isLoadingMore = true
         loadMoreError = null
         try {
-            val page = repository.loadPublicTechnicianProfilePage(
-                user = user,
-                lastDocument = lastDocument
-            )
+            val page = repository.loadPublicTechnicianProfilePage(user, lastDocument = lastDocument)
             val feedback = repository.loadApprovedTechnicianFeedback(
-                user,
-                page.profiles.map(TechnicianProfile::uid)
+                user, page.profiles.map(TechnicianProfile::uid)
             )
             profiles = (profiles + page.profiles).distinctBy(TechnicianProfile::uid)
             feedbackByTechnician = feedbackByTechnician + feedback
@@ -151,40 +148,24 @@ fun TechnicianDirectoryScreen(
     }
 
     LaunchedEffect(user.uid) {
-        if (profiles.isEmpty() && loadError == null) {
-            reloadDirectory()
-        } else {
-            isLoading = false
-        }
+        if (profiles.isEmpty() && loadError == null) reloadDirectory()
+        else isLoading = false
     }
 
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
-    val query = searchQuery.trim()
     val visibleProfiles = remember(
-        profiles,
-        categoriesById,
-        availabilityFilter,
-        selectedCategoryId,
-        searchQuery,
-        cityFilter,
-        kebeleFilter
+        profiles, categoriesById, availabilityFilter,
+        selectedCategoryId, searchQuery, cityFilter, kebeleFilter
     ) {
         filterTechnicianProfiles(
-            profiles = profiles,
-            categoriesById = categoriesById,
-            availability = availabilityFilter,
-            categoryId = selectedCategoryId,
-            searchQuery = searchQuery,
-            cityFilter = cityFilter,
-            kebeleFilter = kebeleFilter
+            profiles, categoriesById, availabilityFilter,
+            selectedCategoryId, searchQuery, cityFilter, kebeleFilter
         )
     }
 
-    val hasActiveFilters = query.isNotEmpty() ||
-        cityFilter.isNotBlank() ||
-        kebeleFilter.isNotBlank() ||
-        availabilityFilter != null ||
-        selectedCategoryId != null
+    val hasActiveFilters = searchQuery.isNotEmpty() || cityFilter.isNotBlank() ||
+        kebeleFilter.isNotBlank() || availabilityFilter != null || selectedCategoryId != null
+
     val clearFilters: () -> Unit = {
         searchQuery = ""
         cityFilter = ""
@@ -194,14 +175,56 @@ fun TechnicianDirectoryScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        MuyaNetTopBar(
-            title = "Find a Technician",
-            onNavigateBack = onNavigateBack,
-            subtitle = listOfNotNull(
-                user.displayName.takeIf(String::isNotBlank),
-                user.city?.takeIf(String::isNotBlank)
-            ).joinToString(" · ").ifBlank { null },
-            actions = {
+        // Top bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Technicians",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BrandPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Explore our Trusted\nTechnicians",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Filter pill
+                Surface(
+                    onClick = { showFilterSheet = true },
+                    shape = RoundedCornerShape(50.dp),
+                    color = if (hasActiveFilters) BrandPrimary
+                    else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Filter",
+                            tint = if (hasActiveFilters) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                        Text(
+                            text = "Filter",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (hasActiveFilters) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 IconButton(
                     onClick = { scope.launch { reloadDirectory() } },
                     enabled = !isLoading && !isLoadingMore
@@ -212,135 +235,117 @@ fun TechnicianDirectoryScreen(
                     )
                 }
             }
-        )
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            favoriteError?.let { message ->
-                item(key = "favorite_error") {
-                    FeedbackMessage(message = message, type = FeedbackType.ERROR)
-                }
-            }
+            // Search bar
             item(key = "search") {
-                CustomTextField(
+                OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = "Search technicians",
-                    placeholder = "Technician name or service",
-                    leadingIcon = Icons.Rounded.Search,
-                    trailingContent = if (searchQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Clear,
-                                    contentDescription = "Clear search"
-                                )
-                            }
-                        }
-                    } else null
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            "find technician",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    shape = RoundedCornerShape(50.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = BrandPrimary,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    singleLine = true
                 )
             }
 
-            item(key = "location_filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Location filters
+            item(key = "location") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Location",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                    CustomTextField(
-                        value = cityFilter,
-                        onValueChange = { cityFilter = it },
-                        label = "City",
-                        placeholder = "Filter by city",
-                        leadingIcon = Icons.Rounded.LocationOn
-                    )
-                    CustomTextField(
-                        value = kebeleFilter,
-                        onValueChange = { kebeleFilter = it },
-                        label = "Kebele",
-                        placeholder = "Filter by Kebele",
-                        leadingIcon = Icons.Rounded.LocationOn
-                    )
-                }
-            }
-
-            if (categories.isNotEmpty()) {
-                item(key = "category_filters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Services",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = cityFilter,
+                            onValueChange = { cityFilter = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = {
+                                Text(
+                                    "city",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            },
+                            shape = RoundedCornerShape(50.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                focusedBorderColor = BrandPrimary,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                focusedContainerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            singleLine = true
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = selectedCategoryId == null,
-                                    onClick = { selectedCategoryId = null },
-                                    label = { Text("All services") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                        OutlinedTextField(
+                            value = kebeleFilter,
+                            onValueChange = { kebeleFilter = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = {
+                                Text(
+                                    "Address",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            items(categories, key = { it.id }) { category ->
-                                val selected = selectedCategoryId == category.id
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        selectedCategoryId = if (selected) null else category.id
-                                    },
-                                    label = { Text(category.name) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp)
                                 )
-                            }
-                        }
+                            },
+                            shape = RoundedCornerShape(50.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                focusedBorderColor = BrandPrimary,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                focusedContainerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            singleLine = true
+                        )
                     }
                 }
             }
 
-            item(key = "availability_filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Availability",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = availabilityFilter == null,
-                                onClick = { availabilityFilterName = null },
-                                label = { Text("Any") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            )
-                        }
-                        items(AvailabilityStatus.values(), key = { it.name }) { status ->
-                            val selected = availabilityFilter == status
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    availabilityFilterName = if (selected) null else status.name
-                                },
-                                label = { Text(status.displayName) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            )
-                        }
-                    }
+            favoriteError?.let { message ->
+                item(key = "favorite_error") {
+                    FeedbackMessage(message = message, type = FeedbackType.ERROR)
                 }
             }
 
@@ -361,58 +366,29 @@ fun TechnicianDirectoryScreen(
                     EmptyStateView(
                         icon = Icons.Rounded.Engineering,
                         title = "No approved technicians available",
-                        message = "Technicians appear here after their account is active and both verification checks are approved.",
+                        message = "Technicians appear here after their account is active and verification is approved.",
                         actionLabel = if (hasActiveFilters) "Clear filters" else "Refresh",
-                        onAction = if (hasActiveFilters) {
-                            clearFilters
-                        } else {
-                            {
-                                scope.launch { reloadDirectory() }
-                                Unit
-                            }
-                        }
+                        onAction = if (hasActiveFilters) clearFilters
+                        else ({ scope.launch { reloadDirectory() }; Unit })
                     )
                 }
                 visibleProfiles.isEmpty() -> item(key = "empty_filtered") {
                     EmptyStateView(
                         icon = Icons.Rounded.SearchOff,
                         title = "No matching technicians",
-                        message = if (hasMore) {
-                            "No matches on the loaded page. Load more technicians or adjust your filters."
-                        } else {
-                            "Try adjusting your search, service category, city, Kebele, or availability filters."
-                        },
+                        message = "Try adjusting your search or filters.",
                         actionLabel = if (hasActiveFilters) "Clear filters" else null,
                         onAction = if (hasActiveFilters) clearFilters else null
                     )
                 }
                 else -> {
-                    item(key = "results_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SectionHeader(
-                                title = "Technicians",
-                                subtitle = if (hasActiveFilters) {
-                                    "Showing ${visibleProfiles.size} of ${profiles.size} loaded technicians"
-                                } else {
-                                    "${visibleProfiles.size} approved professionals loaded"
-                                },
-                                actionText = if (hasActiveFilters) "Reset" else null,
-                                onActionClick = if (hasActiveFilters) clearFilters else null
-                            )
-                        }
-                    }
                     items(visibleProfiles, key = { it.uid }) { profile ->
                         TechnicianCard(
                             profile = profile,
                             categoriesById = categoriesById,
                             feedback = feedbackByTechnician[profile.uid],
                             isFavorite = profile.uid in favoriteTechnicianUids,
-                            isFavoriteUpdating = isFavoritesLoading ||
-                                profile.uid in favoriteUpdatingUids,
+                            isFavoriteUpdating = isFavoritesLoading || profile.uid in favoriteUpdatingUids,
                             onToggleFavorite = { onToggleFavorite(profile.uid) },
                             onClick = { selectedProfile = profile }
                         )
@@ -422,27 +398,40 @@ fun TechnicianDirectoryScreen(
 
             if (loadMoreError != null) {
                 item(key = "load_more_error") {
-                    FeedbackMessage(
-                        message = loadMoreError!!,
-                        type = FeedbackType.ERROR
-                    )
+                    FeedbackMessage(message = loadMoreError!!, type = FeedbackType.ERROR)
                 }
             }
-
             if (hasMore) {
                 item(key = "load_more") {
                     CustomButton(
-                        text = if (loadMoreError == null) {
-                            "Load more technicians"
-                        } else {
-                            "Retry loading technicians"
-                        },
+                        text = if (loadMoreError == null) "Load more technicians" else "Retry loading technicians",
                         onClick = { scope.launch { loadMoreDirectory() } },
                         loading = isLoadingMore,
                         fullWidth = true
                     )
                 }
             }
+        }
+    }
+
+    // Filter bottom sheet
+    if (showFilterSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = sheetState
+        ) {
+            TechnicianDirectoryFilterSheet(
+                categories = categories,
+                selectedCategoryId = selectedCategoryId,
+                availabilityFilter = availabilityFilter,
+                onCategorySelected = { selectedCategoryId = if (it == selectedCategoryId) null else it },
+                onAvailabilitySelected = { status ->
+                    availabilityFilterName = if (status?.name == availabilityFilterName) null else status?.name
+                },
+                onClearAll = clearFilters,
+                onDone = { showFilterSheet = false }
+            )
         }
     }
 
@@ -453,12 +442,11 @@ fun TechnicianDirectoryScreen(
             categoriesById = categoriesById,
             repository = repository,
             feedback = feedbackByTechnician[profile.uid],
-            onFeedbackChanged = { updatedFeedback ->
-                feedbackByTechnician = feedbackByTechnician + (profile.uid to updatedFeedback)
+            onFeedbackChanged = { updated ->
+                feedbackByTechnician = feedbackByTechnician + (profile.uid to updated)
             },
             isFavorite = profile.uid in favoriteTechnicianUids,
-            isFavoriteUpdating = isFavoritesLoading ||
-                profile.uid in favoriteUpdatingUids,
+            isFavoriteUpdating = isFavoritesLoading || profile.uid in favoriteUpdatingUids,
             onToggleFavorite = { onToggleFavorite(profile.uid) },
             onDismiss = { selectedProfile = null }
         )

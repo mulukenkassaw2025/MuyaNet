@@ -73,7 +73,8 @@ fun AuthEntryScreen(
             .imePadding()
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center
-    ) {
+    )
+    {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
