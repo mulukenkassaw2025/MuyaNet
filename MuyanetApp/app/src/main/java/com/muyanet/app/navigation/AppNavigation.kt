@@ -60,6 +60,7 @@ import com.muyanet.app.ui.auth.AuthEntryScreen
 import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
 import com.muyanet.app.ui.admin.AdminDashboardScreen
+import com.muyanet.app.ui.admin.AdminHomeShell
 import com.muyanet.app.ui.admin.AdminReviewModerationScreen
 import com.muyanet.app.ui.admin.AdminServiceCategoryManagementScreen
 import com.muyanet.app.ui.admin.AdminTechnicianVerificationScreen
@@ -576,14 +577,10 @@ private fun HomeScreen(
                     authRepository = authRepository,
                     onSignOut = authRepository::signOut
                 )
-                UserRole.ADMIN -> AdminDashboardScreen(
+                UserRole.ADMIN -> AdminHomeShell(
                     user = user,
                     repository = technicianRepository,
-                    onOpenReviews = onOpenAdminReviews,
-                    onOpenUsers = onOpenAdminUsers,
-                    onOpenVerification = onOpenAdminVerification,
-                    onOpenServiceCategories = onOpenAdminServiceCategories,
-                    onOpenAccount = onOpenAdminAccount,
+                    authRepository = authRepository,
                     onSignOut = authRepository::signOut
                 )
             }
