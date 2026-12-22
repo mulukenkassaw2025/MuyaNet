@@ -146,8 +146,36 @@ service cloud.firestore {
             (request.resource.data.accountStatus == 'DEACTIVATED'
               && resource.data.accountStatus in ['PENDING', 'ACTIVE', 'SUSPENDED'])
             || (request.resource.data.accountStatus == 'ACTIVE'
-              && resource.data.accountStatus in ['SUSPENDED', 'DEACTIVATED'])
+              && resource.data.accountStatus in ['PENDING', 'SUSPENDED', 'DEACTIVATED'])
           )
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      function validAdminProfileUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return isOwner(uid)
+          && isAdmin()
+          && resource.data.role == 'ADMIN'
+          && resource.data.accountStatus == 'ACTIVE'
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.accountStatus == resource.data.accountStatus
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'phoneNumber', 'photoUrl', 'updatedAt'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 100
+          && (!changed.hasAny(['phoneNumber'])
+            || request.resource.data.phoneNumber == null
+            || (request.resource.data.phoneNumber is string
+              && request.resource.data.phoneNumber.matches('^[+]?[0-9]{7,20}$')))
+          && (!changed.hasAny(['photoUrl'])
+            || request.resource.data.photoUrl == null
+            || (request.resource.data.photoUrl is string
+              && request.resource.data.photoUrl.matches(
+                '^https://res\\.cloudinary\\.com/[^/]+/image/upload/.*$'
+              )))
           && request.resource.data.updatedAt == request.time;
       }
 
@@ -164,7 +192,9 @@ service cloud.firestore {
 
       allow create: if isOwner(uid) && validPublicUserCreate(uid);
       allow read: if isOwner(uid) || isAdmin();
-      allow update: if validAdminAccountStatusUpdate() || validOwnerAccountUpdate();
+      allow update: if validAdminAccountStatusUpdate()
+        || validAdminProfileUpdate()
+        || validOwnerAccountUpdate();
       allow delete: if isAdmin();
     }
 
@@ -225,10 +255,13 @@ service cloud.firestore {
         && !('isDiscoverable' in request.resource.data.keys())
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
         && validTechnicianProfile();
-      allow update: if isOwner(uid)
+      allow update: if (isOwner(uid)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isDiscoverable'])
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
-        && validTechnicianProfile();
+        && validTechnicianProfile())
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDiscoverable'])
+          && request.resource.data.isDiscoverable is bool);
       allow delete: if isAdmin();
     }
 
@@ -313,8 +346,7 @@ service cloud.firestore {
           && data.keys().hasAll(['customerUid', 'technicianUid', 'createdAt'])
           && data.customerUid == customerUid
           && data.technicianUid == technicianUid
-          && data.customerUid + '_' + data.technicianUid == favoriteId
-          && data.createdAt is timestamp;
+          && data.customerUid + '_' + data.technicianUid == favoriteId;
       }
 
       allow read: if isAdmin()
@@ -355,9 +387,7 @@ service cloud.firestore {
             || (data.comment is string
               && data.comment.size() > 0
               && data.comment.size() <= 1000))
-          && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED']
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED'];
       }
 
       allow read: if isAdmin()
@@ -413,7 +443,50 @@ service cloud.firestore {
 
     match /serviceCategories/{categoryId} {
       allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+
+      function validServiceCategory(data) {
+        return data.keys().hasOnly([
+            'categoryName', 'categoryNameAm', 'description',
+            'iconName', 'icon', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'categoryName', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.categoryName is string
+          && data.categoryName.size() > 0
+          && data.categoryName.size() <= 80
+          && data.status in ['ACTIVE', 'INACTIVE']
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp
+          && (!data.keys().hasAny(['categoryNameAm'])
+            || (data.categoryNameAm is string
+              && data.categoryNameAm.size() <= 80))
+          && (!data.keys().hasAny(['description'])
+            || data.description == null
+            || (data.description is string
+              && data.description.size() <= 500))
+          && (!data.keys().hasAny(['iconName'])
+            || data.iconName == null
+            || (data.iconName is string
+              && data.iconName.size() <= 40))
+          && (!data.keys().hasAny(['icon'])
+            || data.icon == null
+            || (data.icon is string
+              && data.icon.size() <= 40));
+      }
+
+      allow create: if isAdmin()
+        && validServiceCategory(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && validServiceCategory(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'categoryName', 'description', 'iconName', 'status', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
 
     match /{document=**} {

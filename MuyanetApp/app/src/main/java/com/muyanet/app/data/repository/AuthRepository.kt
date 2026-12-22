@@ -149,6 +149,44 @@ class AuthRepository(
         }
     }
 
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        if (currentPassword.isBlank()) throw AuthOperationException("Enter your current password.")
+        if (newPassword.isBlank()) throw AuthOperationException("Enter a new password.")
+        if (newPassword.length < 6) throw AuthOperationException("New password must be at least 6 characters.")
+        if (currentPassword == newPassword) throw AuthOperationException("New password must be different from your current password.")
+
+        val firebaseUser = auth.currentUser
+            ?: throw AuthOperationException("You are not signed in.")
+        val email = firebaseUser.email
+            ?: throw AuthOperationException("No email is associated with this account.")
+
+        try {
+            // Re-authenticate with current password first
+            val credential = com.google.firebase.auth.EmailAuthProvider
+                .getCredential(email, currentPassword)
+            firebaseUser.reauthenticate(credential).await()
+            // Now update to new password
+            firebaseUser.updatePassword(newPassword).await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: FirebaseAuthException) {
+            throw AuthOperationException(
+                when (error.errorCode) {
+                    "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" ->
+                        "Current password is incorrect."
+                    "ERROR_WEAK_PASSWORD" ->
+                        "New password is too weak. Use at least 6 characters."
+                    "ERROR_REQUIRES_RECENT_LOGIN" ->
+                        "Please sign out and sign in again before changing your password."
+                    else -> error.toAuthMessage()
+                },
+                error
+            )
+        } catch (error: Exception) {
+            throw AuthOperationException(error.toAuthMessage(), error)
+        }
+    }
+
     fun signOut() {
         auth.signOut()
     }

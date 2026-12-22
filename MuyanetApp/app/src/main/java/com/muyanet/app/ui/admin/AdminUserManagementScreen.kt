@@ -425,8 +425,13 @@ fun AdminUserDetailsScreen(
         AccountStatus.SUSPENDED,
         AccountStatus.DEACTIVATED
     )
-    val nextStatus = if (isRestricted) AccountStatus.ACTIVE else AccountStatus.DEACTIVATED
-    val actionLabel = if (isRestricted) "Reactivate account" else "Deactivate account"
+    val isPending = account.accountStatus == AccountStatus.PENDING
+    val nextStatus = if (isRestricted || isPending) AccountStatus.ACTIVE else AccountStatus.DEACTIVATED
+    val actionLabel = when {
+        isPending -> "Approve account"
+        isRestricted -> "Reactivate account"
+        else -> "Deactivate account"
+    }
 
     suspend fun updateStatus() {
         isUpdating = true
@@ -442,13 +447,10 @@ fun AdminUserDetailsScreen(
                 updatedAtMillis = System.currentTimeMillis()
             )
             onAccountUpdated(updatedAccount)
-            actionMessage = (
-                if (nextStatus == AccountStatus.ACTIVE) {
-                    "Account reactivated."
-                } else {
-                    "Account deactivated."
-                }
-                ) to FeedbackType.SUCCESS
+            actionMessage = when (nextStatus) {
+                AccountStatus.ACTIVE -> if (isPending) "Account approved." else "Account reactivated."
+                else -> "Account deactivated."
+            } to FeedbackType.SUCCESS
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -531,7 +533,7 @@ fun AdminUserDetailsScreen(
                     text = if (isUpdating) "Updating…" else actionLabel,
                     onClick = { showStatusConfirmation = true },
                     enabled = !isUpdating,
-                    isDestructive = !isRestricted,
+                    isDestructive = !isRestricted && !isPending,
                     fullWidth = true
                 )
             }
@@ -546,10 +548,10 @@ fun AdminUserDetailsScreen(
             title = { Text(actionLabel) },
             text = {
                 Text(
-                    if (isRestricted) {
-                        "Restore ${account.displayName}'s account access?"
-                    } else {
-                        "Deactivate ${account.displayName}'s account? They will no longer be able to use MuyaNet until reactivated."
+                    when {
+                        isPending -> "Approve ${account.displayName}'s account? They will be able to use MuyaNet as an active technician."
+                        isRestricted -> "Restore ${account.displayName}'s account access?"
+                        else -> "Deactivate ${account.displayName}'s account? They will no longer be able to use MuyaNet until reactivated."
                     }
                 )
             },

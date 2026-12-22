@@ -253,6 +253,34 @@ class UserFirestoreMapperTest {
     }
 
     @Test
+    fun serviceCategoryStatusMapperPreservesInactiveCategories() {
+        val inactive = UserFirestoreMapper.serviceCategoryWithStatusFromFirestore(
+            id = "electrical",
+            data = mapOf(
+                "categoryName" to "Electrical",
+                "description" to "Wiring and lighting repairs.",
+                "status" to "INACTIVE"
+            )
+        )
+
+        assertEquals(
+            ServiceCategory(
+                id = "electrical",
+                name = "Electrical",
+                description = "Wiring and lighting repairs.",
+                isActive = false
+            ),
+            inactive
+        )
+        assertNull(
+            UserFirestoreMapper.serviceCategoryWithStatusFromFirestore(
+                id = "broken",
+                data = mapOf("categoryName" to "Broken", "status" to "UNKNOWN")
+            )
+        )
+    }
+
+    @Test
     fun serviceCategoryMapperReadsOptionalDescriptionAndIconName() {
         val withIconName = UserFirestoreMapper.serviceCategoryFromFirestore(
             id = "electrical",

@@ -96,106 +96,86 @@ fun TechnicianCard(
     isFavoriteUpdating: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null
 ) {
-    val categoryNames = profile.serviceCategoryIds.map { id ->
-        categoriesById[id]?.name ?: id
-    }
-    val statusDotColor = profile.availabilityStatus.dotColor()
+    val categoryNames = profile.serviceCategoryIds.mapNotNull { id -> categoriesById[id]?.name }
     val locationText = listOfNotNull(
         profile.serviceArea?.city?.takeIf(String::isNotBlank),
         profile.serviceArea?.kebele?.takeIf(String::isNotBlank)
     ).joinToString(", ")
 
-    MuyaNetCard(
-        modifier = modifier,
-        onClick = onClick
-    ) {
+    MuyaNetCard(modifier = modifier, onClick = onClick) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Avatar
             UserAvatar(
                 displayName = profile.displayName,
                 photoUrl = profile.photoUrl,
                 size = 56.dp,
-                statusDotColor = statusDotColor
+                statusDotColor = profile.availabilityStatus.dotColor()
             )
+
+            // Info column
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Availability status text (small, colored)
+                Text(
+                    text = profile.availabilityStatus.displayName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when (profile.availabilityStatus) {
+                        AvailabilityStatus.AVAILABLE -> StatusSuccess
+                        AvailabilityStatus.BUSY -> StatusWarning
+                        AvailabilityStatus.OFF_DUTY -> StatusNeutral
+                    },
+                    fontWeight = FontWeight.SemiBold
+                )
+                // Name
+                Text(
+                    text = profile.displayName.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // Categories joined
+                if (categoryNames.isNotEmpty()) {
                     Text(
-                        text = profile.displayName.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = categoryNames.take(3).joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    StatusBadge(
-                        text = profile.availabilityStatus.displayName,
-                        tone = profile.availabilityStatus.badgeTone()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (locationText.isNotBlank()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.LocationOn,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = locationText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                // Location + experience
+                val meta = listOfNotNull(
+                    locationText.takeIf(String::isNotBlank),
+                    profile.yearsExperience?.let {
+                        if (it == 1) "1+ year of experience" else "$it+ years of experience"
                     }
-                    profile.yearsExperience?.let { years ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WorkHistory,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (years == 1) "1 yr exp" else "$years yrs exp",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-
+                // Rating
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
                         tint = StatusWarning,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = feedback?.takeIf { it.reviewCount > 0 }?.let {
@@ -206,89 +186,36 @@ fun TechnicianCard(
                     )
                 }
             }
-        }
 
-        if (categoryNames.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            // Right column: heart + View Profile
+            Column(
+                horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                categoryNames.take(3).forEach { category ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = category,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+                onToggleFavorite?.let {
+                    FavoriteActionButton(
+                        isFavorite = isFavorite,
+                        isUpdating = isFavoriteUpdating,
+                        onClick = it
+                    )
                 }
-                if (categoryNames.size > 3) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "+${categoryNames.size - 3} more",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = "View Profile",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
-            }
-        }
-
-        profile.biography?.takeIf(String::isNotBlank)?.let { bio ->
-            Text(
-                text = bio,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = profile.skills.take(3).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            onToggleFavorite?.let {
-                FavoriteActionButton(
-                    isFavorite = isFavorite,
-                    isUpdating = isFavoriteUpdating,
-                    onClick = it
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Details",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -431,7 +358,15 @@ fun TechnicianDetailBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Header
+            // "Technician" orange label
+            Text(
+                text = "Technician",
+                style = MaterialTheme.typography.labelLarge,
+                color = com.muyanet.app.ui.theme.BrandPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            // Header: avatar + info + favorite
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -440,37 +375,25 @@ fun TechnicianDetailBottomSheet(
                 UserAvatar(
                     displayName = technicianName,
                     photoUrl = profile.photoUrl,
-                    size = 68.dp,
+                    size = 64.dp,
                     statusDotColor = profile.availabilityStatus.dotColor()
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = technicianName,
-                        style = MaterialTheme.typography.headlineSmall
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StatusBadge(
-                            text = profile.availabilityStatus.displayName,
-                            tone = profile.availabilityStatus.badgeTone()
-                        )
-                        profile.yearsExperience?.let { years ->
-                            StatusBadge(
-                                text = if (years == 1) "1 yr experience" else "$years yrs experience",
-                                tone = BadgeTone.INFO,
-                                showDot = false
-                            )
-                        } ?: StatusBadge(
-                            text = "Experience not listed",
-                            tone = BadgeTone.NEUTRAL,
-                            showDot = false
-                        )
-                    }
+                    Text(
+                        text = profile.yearsExperience?.let {
+                            if (it == 1) "1+ year of experience" else "$it+ years of experience"
+                        } ?: "Experience not listed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -479,7 +402,7 @@ fun TechnicianDetailBottomSheet(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = null,
                             tint = StatusWarning,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = displayedFeedback.takeIf { it.reviewCount > 0 }?.let {
@@ -490,13 +413,11 @@ fun TechnicianDetailBottomSheet(
                         )
                     }
                 }
-                onToggleFavorite?.let {
-                    FavoriteActionButton(
-                        isFavorite = isFavorite,
-                        isUpdating = isFavoriteUpdating,
-                        onClick = it
-                    )
-                }
+                // Availability badge top-right
+                StatusBadge(
+                    text = profile.availabilityStatus.displayName,
+                    tone = profile.availabilityStatus.badgeTone()
+                )
             }
 
             // Quick contact actions
@@ -510,27 +431,36 @@ fun TechnicianDetailBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     phone?.let {
-                        CustomButton(
-                            text = "Call",
+                        // Green "Call Now" pill button matching wireframe
+                        androidx.compose.material3.Button(
                             onClick = {
                                 try {
-                                    val dialDigits = it.filter { character ->
-                                        character.isDigit() || character == '+'
-                                    }
-                                    val intent = Intent(
-                                        Intent.ACTION_DIAL,
-                                        Uri.parse("tel:$dialDigits")
-                                    )
+                                    val dialDigits = it.filter { ch -> ch.isDigit() || ch == '+' }
+                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialDigits"))
                                     context.startActivity(intent)
                                     actionFeedback = null
                                 } catch (_: ActivityNotFoundException) {
-                                    actionFeedback =
-                                        "No phone dialer app is available on this device."
+                                    actionFeedback = "No phone dialer app is available on this device."
                                 }
                             },
-                            leadingIcon = Icons.Rounded.Call,
+                            shape = RoundedCornerShape(50.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = StatusSuccess,
+                                contentColor = androidx.compose.ui.graphics.Color.White
+                            ),
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Call,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                text = "Call Now",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     telegram?.let {
                         CustomTonalButton(
@@ -550,26 +480,17 @@ fun TechnicianDetailBottomSheet(
                                         context.startActivity(telegramIntent)
                                         actionFeedback = null
                                     } else {
-                                        val webIntent = Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse("https://t.me/$it")
-                                        )
+                                        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/$it"))
                                         context.startActivity(webIntent)
-                                        actionFeedback =
-                                            "Telegram is not installed. Opened the Telegram profile in a browser."
+                                        actionFeedback = "Telegram is not installed. Opened the Telegram profile in a browser."
                                     }
                                 } catch (_: ActivityNotFoundException) {
-                                    val webIntent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://t.me/$it")
-                                    )
+                                    val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/$it"))
                                     try {
                                         context.startActivity(webIntent)
-                                        actionFeedback =
-                                            "Telegram is not installed. Opened the Telegram profile in a browser."
+                                        actionFeedback = "Telegram is not installed. Opened the Telegram profile in a browser."
                                     } catch (_: ActivityNotFoundException) {
-                                        actionFeedback =
-                                            "Telegram is unavailable on this device and no browser could open the profile."
+                                        actionFeedback = "Telegram is unavailable on this device and no browser could open the profile."
                                     }
                                 }
                             },
@@ -580,7 +501,7 @@ fun TechnicianDetailBottomSheet(
                 }
             } else {
                 Text(
-                    text = if (hasRawPhone || hasRawTelegram) {
+                    text = if (!profile.phoneNumber.isNullOrBlank() || !profile.telegramUsername.isNullOrBlank()) {
                         "The listed contact information is invalid or unavailable."
                     } else {
                         "No contact information is listed yet."
@@ -607,48 +528,12 @@ fun TechnicianDetailBottomSheet(
                 FeedbackMessage(message = it, type = FeedbackType.INFO)
             }
 
-            // Key details
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                shape = MaterialTheme.shapes.large
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val area = listOfNotNull(
-                        profile.serviceArea?.city?.takeIf(String::isNotBlank),
-                        profile.serviceArea?.kebele?.takeIf(String::isNotBlank)
-                    ).joinToString(", ")
-                    InfoRow(
-                        icon = Icons.Rounded.LocationOn,
-                        label = "Service area",
-                        value = area.ifBlank { "Location not provided" }
-                    )
-                    phone?.let {
-                        InfoRow(
-                            icon = Icons.Rounded.Call,
-                            label = "Phone number",
-                            value = it
-                        )
-                    }
-                    telegram?.let {
-                        InfoRow(
-                            icon = Icons.AutoMirrored.Rounded.Send,
-                            label = "Telegram",
-                            value = "@$it"
-                        )
-                    }
-                }
-            }
-
-            // About
+            // Experience and skills
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "About",
-                    style = MaterialTheme.typography.titleMedium
+                    text = "Experience and skills",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = profile.biography?.takeIf(String::isNotBlank)
@@ -661,9 +546,12 @@ fun TechnicianDetailBottomSheet(
             // Services & Skills
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "Services", style = MaterialTheme.typography.titleMedium)
-                if (profile.serviceCategoryIds.isEmpty()) {
+                val activeCategoryNames = profile.serviceCategoryIds.mapNotNull { id ->
+                    categoriesById[id]?.name
+                }
+                if (activeCategoryNames.isEmpty()) {
                     Text(
-                        text = "No service categories listed yet.",
+                        text = "No active service categories listed.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -672,8 +560,7 @@ fun TechnicianDetailBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        profile.serviceCategoryIds.forEach { id ->
-                            val name = categoriesById[id]?.name ?: id
+                        activeCategoryNames.forEach { name ->
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(10.dp)
@@ -794,8 +681,9 @@ fun TechnicianDetailBottomSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Work portfolio",
-                        style = MaterialTheme.typography.titleMedium
+                        text = "Portfolio",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 when {
@@ -827,7 +715,7 @@ fun TechnicianDetailBottomSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
-                    title = "Customer reviews",
+                    title = "Reviews",
                     subtitle = displayedFeedback.takeIf { it.reviewCount > 0 }?.let {
                         "${String.format(Locale.ROOT, "%.1f", it.averageRating)} average from ${it.reviewCount} approved " +
                             if (it.reviewCount == 1) "review" else "reviews"
@@ -989,6 +877,51 @@ fun TechnicianDetailBottomSheet(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Contacts section
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Contacts",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val contactPhone = normalizePhoneNumber(profile.phoneNumber)
+                val contactTelegram = normalizeTelegramUsername(profile.telegramUsername)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val area = listOfNotNull(
+                            profile.serviceArea?.city?.takeIf(String::isNotBlank),
+                            profile.serviceArea?.kebele?.takeIf(String::isNotBlank)
+                        ).joinToString(", ")
+                        InfoRow(
+                            icon = Icons.Rounded.LocationOn,
+                            label = "Service area",
+                            value = area.ifBlank { "Location not provided" }
+                        )
+                        contactPhone?.let {
+                            InfoRow(icon = Icons.Rounded.Call, label = "Phone number", value = it)
+                        }
+                        contactTelegram?.let {
+                            InfoRow(icon = Icons.AutoMirrored.Rounded.Send, label = "Telegram", value = "@$it")
+                        }
+                        if (contactPhone == null && contactTelegram == null) {
+                            Text(
+                                text = "No contact information listed.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

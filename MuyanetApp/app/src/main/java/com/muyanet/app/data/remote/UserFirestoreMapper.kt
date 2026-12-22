@@ -305,10 +305,20 @@ object UserFirestoreMapper {
     fun serviceCategoryFromFirestore(
         id: String,
         data: Map<String, Any?>
+    ): ServiceCategory? =
+        serviceCategoryWithStatusFromFirestore(id, data)?.takeIf(ServiceCategory::isActive)
+
+    fun serviceCategoryWithStatusFromFirestore(
+        id: String,
+        data: Map<String, Any?>
     ): ServiceCategory? {
         val name = (data["categoryName"] as? String)?.trim()?.takeIf(String::isNotEmpty)
             ?: return null
-        if (data["status"] != "ACTIVE") return null
+        val isActive = when (data["status"]) {
+            "ACTIVE" -> true
+            "INACTIVE" -> false
+            else -> return null
+        }
         val description = (data["description"] as? String)?.trim()?.takeIf(String::isNotEmpty)
         val iconName = ((data["iconName"] as? String) ?: (data["icon"] as? String))
             ?.trim()
@@ -317,7 +327,8 @@ object UserFirestoreMapper {
             id = id,
             name = name,
             description = description,
-            iconName = iconName
+            iconName = iconName,
+            isActive = isActive
         )
     }
 

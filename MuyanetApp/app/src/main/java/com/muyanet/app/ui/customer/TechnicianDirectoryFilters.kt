@@ -34,8 +34,10 @@ internal fun filterTechnicianProfiles(
             append(' ')
             append(profile.serviceArea?.kebele.orEmpty())
             profile.serviceCategoryIds.forEach { id ->
-                append(' ')
-                append(categoriesById[id]?.name ?: id)
+                categoriesById[id]?.name?.let { name ->
+                    append(' ')
+                    append(name)
+                }
             }
             profile.skills.forEach { skill ->
                 append(' ')

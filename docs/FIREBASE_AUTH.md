@@ -36,6 +36,26 @@ client-created Admin profiles and prevent users from changing their own role
 or account status. Admin SDK operations bypass Firestore rules and must remain
 in a controlled, server-side process.
 
+A seeder script automates both provisioning steps. From
+`MuyanetApp/functions`, with Firebase Admin Application Default Credentials
+configured (the same credential requirement as `seed:categories`):
+
+```bash
+npm run seed:admin -- \
+  --project YOUR_FIREBASE_PROJECT_ID \
+  --email admin@muyanet.example \
+  --password 'a-strong-password' \
+  --display-name 'MuyaNet Admin'
+```
+
+The script creates the Authentication email/password user (or updates the
+password of an existing one for the same email) and creates the matching
+`users/{uid}` document with `role: "ADMIN"` and `accountStatus: "ACTIVE"`. It
+refuses to overwrite an existing `users/{uid}` document. Prefer passing the
+password via the `MUYANET_ADMIN_PASSWORD` environment variable to avoid
+leaving it in shell history. Sign in the Android app with the seeded email and
+password; the sign-in flow routes ADMIN roles to the admin screens.
+
 The committed Firestore rules currently protect `users` and deny access to
 other collections by default. Add narrowly scoped rules for a feature's
 collections before enabling that feature; never rely on navigation checks as

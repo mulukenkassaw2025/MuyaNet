@@ -20,6 +20,8 @@ import com.muyanet.app.data.model.AdminPlatformActivity
 import com.muyanet.app.data.model.AdminVerificationSubmission
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerAccountDetails
+import com.muyanet.app.data.model.MAX_SERVICE_CATEGORY_DESCRIPTION_LENGTH
+import com.muyanet.app.data.model.MAX_SERVICE_CATEGORY_NAME_LENGTH
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
@@ -53,6 +55,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 
 class TechnicianOperationException(message: String, cause: Throwable? = null) :
@@ -79,6 +82,109 @@ class TechnicianRepository(
 ) {
     fun authenticatedEmail(user: User): String? =
         auth.currentUser?.takeIf { it.uid == user.uid }?.email
+
+    suspend fun updateAdminProfileDetails(
+        adminUser: User,
+        displayName: String,
+        phoneNumber: String
+    ) {
+        requireAdminSession(adminUser)
+        val normalizedName = displayName.trim().replace(Regex("\\s+"), " ")
+        val phoneInput = phoneNumber.trim()
+        if (normalizedName.isBlank() ||
+            normalizedName.length > MAX_ADMIN_PROFILE_NAME_LENGTH
+        ) {
+            throw TechnicianOperationException(
+                "Enter a name of 1 to $MAX_ADMIN_PROFILE_NAME_LENGTH characters."
+            )
+        }
+        val normalizedPhone = if (phoneInput.isEmpty()) {
+            null
+        } else {
+            val digits = phoneInput.filter(Char::isDigit)
+            if (!phoneInput.matches(PHONE_REGEX) || digits.length !in 7..20) {
+                throw TechnicianOperationException("Enter a valid phone number.")
+            }
+            (if (phoneInput.startsWith("+")) "+" else "") + digits
+        }
+
+        try {
+            firestore.collection(USERS_COLLECTION)
+                .document(adminUser.uid)
+                .update(
+                    mapOf(
+                        "displayName" to normalizedName,
+                        "phoneNumber" to normalizedPhone,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun updateAdminProfilePhoto(adminUser: User, imageUri: Uri): String {
+        requireAdminSession(adminUser)
+        var uploadedAsset: CloudinaryUploadResult? = null
+        try {
+            uploadedAsset = storageService.uploadProfilePhoto(
+                uri = imageUri,
+                ownerUid = adminUser.uid
+            )
+            val expectedPrefix = "profilePhotos/${adminUser.uid}/profile-"
+            val uploadedUri = Uri.parse(uploadedAsset.secureUrl)
+            if (!uploadedAsset.publicId.startsWith(expectedPrefix) ||
+                uploadedUri.scheme != "https" ||
+                uploadedUri.host != "res.cloudinary.com"
+            ) {
+                throw TechnicianOperationException(
+                    "The image service returned an invalid profile photo."
+                )
+            }
+            firestore.collection(USERS_COLLECTION)
+                .document(adminUser.uid)
+                .update(
+                    mapOf(
+                        "photoUrl" to uploadedAsset.secureUrl,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            return uploadedAsset.secureUrl
+        } catch (error: CancellationException) {
+            uploadedAsset?.deleteToken?.let { token ->
+                withContext(NonCancellable) {
+                    try {
+                        storageService.deleteByToken(token)
+                    } catch (cleanupError: Exception) {
+                        error.addSuppressed(cleanupError)
+                    }
+                }
+            }
+            throw error
+        } catch (error: TechnicianOperationException) {
+            cleanupAdminProfilePhoto(uploadedAsset, error)
+            throw error
+        } catch (error: Exception) {
+            cleanupAdminProfilePhoto(uploadedAsset, error)
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private suspend fun cleanupAdminProfilePhoto(
+        uploadedAsset: CloudinaryUploadResult?,
+        originalError: Exception
+    ) {
+        val token = uploadedAsset?.deleteToken ?: return
+        try {
+            storageService.deleteByToken(token)
+        } catch (cleanupError: Exception) {
+            originalError.addSuppressed(cleanupError)
+        }
+    }
 
     suspend fun updateCustomerAccountDetails(
         user: User,
@@ -110,17 +216,32 @@ class TechnicianRepository(
         }
     }
 
-    suspend fun loadServiceCategories(user: User): List<ServiceCategory> {
+    suspend fun loadServiceCategories(
+        user: User,
+        includeInactive: Boolean = false
+    ): List<ServiceCategory> {
         requireAuthenticatedSession(user)
         return try {
-            firestore.collection(SERVICE_CATEGORIES_COLLECTION)
-                .whereEqualTo("status", ACTIVE_STATUS)
+            val collection = firestore.collection(SERVICE_CATEGORIES_COLLECTION)
+            val query = if (includeInactive) {
+                collection
+            } else {
+                collection.whereEqualTo("status", ACTIVE_STATUS)
+            }
+            query
                 .get()
                 .await()
                 .documents
                 .mapNotNull { document ->
                     document.data?.let {
-                        UserFirestoreMapper.serviceCategoryFromFirestore(document.id, it)
+                        if (includeInactive) {
+                            UserFirestoreMapper.serviceCategoryWithStatusFromFirestore(
+                                document.id,
+                                it
+                            )
+                        } else {
+                            UserFirestoreMapper.serviceCategoryFromFirestore(document.id, it)
+                        }
                     }
                 }
                 .sortedBy { it.name.lowercase() }
@@ -129,6 +250,247 @@ class TechnicianRepository(
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
+    }
+
+    suspend fun loadAdminServiceCategories(adminUser: User): List<ServiceCategory> {
+        requireAdminSession(adminUser)
+        return try {
+            firestore.collection(SERVICE_CATEGORIES_COLLECTION)
+                .get()
+                .await()
+                .documents
+                .map { document ->
+                    document.data?.let {
+                        UserFirestoreMapper.serviceCategoryWithStatusFromFirestore(
+                            document.id,
+                            it
+                        )
+                    } ?: throw TechnicianOperationException(
+                        "A saved service category is invalid."
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    suspend fun createAdminServiceCategory(
+        adminUser: User,
+        name: String,
+        description: String?
+    ): ServiceCategory {
+        requireAdminSession(adminUser)
+        val normalizedName = validateServiceCategoryName(name)
+        val category = ServiceCategory(
+            id = serviceCategoryIdFromName(normalizedName),
+            name = normalizedName,
+            description = description?.trim()?.takeIf(String::isNotEmpty),
+            isActive = true
+        )
+        return persistAdminServiceCategory(adminUser, category, createOnly = true)
+    }
+
+    suspend fun updateAdminServiceCategory(
+        adminUser: User,
+        category: ServiceCategory
+    ): ServiceCategory {
+        requireAdminSession(adminUser)
+        if (category.id.isBlank() || category.id.length > MAX_SERVICE_CATEGORY_ID_LENGTH) {
+            throw TechnicianOperationException("The selected service category is invalid.")
+        }
+        val normalizedName = validateServiceCategoryName(category.name)
+        val description = category.description?.trim()?.takeIf(String::isNotEmpty)
+        if (description != null && description.length > MAX_SERVICE_CATEGORY_DESCRIPTION_LENGTH) {
+            throw TechnicianOperationException(
+                "Descriptions must be $MAX_SERVICE_CATEGORY_DESCRIPTION_LENGTH characters or fewer."
+            )
+        }
+        if (category.iconName != null &&
+            category.iconName.length > MAX_SERVICE_CATEGORY_ICON_NAME_LENGTH
+        ) {
+            throw TechnicianOperationException(
+                "Icon names must be $MAX_SERVICE_CATEGORY_ICON_NAME_LENGTH characters or fewer."
+            )
+        }
+        return persistAdminServiceCategory(
+            adminUser,
+            category.copy(name = normalizedName, description = description),
+            createOnly = false
+        )
+    }
+
+    suspend fun setAdminServiceCategoryActive(
+        adminUser: User,
+        categoryId: String,
+        isActive: Boolean
+    ): ServiceCategory {
+        requireAdminSession(adminUser)
+        if (categoryId.isBlank() || categoryId.length > MAX_SERVICE_CATEGORY_ID_LENGTH) {
+            throw TechnicianOperationException("The selected service category is invalid.")
+        }
+        val reference = firestore.collection(SERVICE_CATEGORIES_COLLECTION).document(categoryId)
+        return try {
+            firestore.runTransaction { transaction ->
+                val document = transaction.get(reference)
+                val category = document.data?.let {
+                    UserFirestoreMapper.serviceCategoryWithStatusFromFirestore(document.id, it)
+                } ?: throw TechnicianOperationException(
+                    "This service category no longer exists or is invalid."
+                )
+                transaction.update(
+                    reference,
+                    mapOf(
+                        "status" to if (isActive) ACTIVE_STATUS else INACTIVE_STATUS,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                category.copy(isActive = isActive)
+            }.await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private suspend fun persistAdminServiceCategory(
+        adminUser: User,
+        category: ServiceCategory,
+        createOnly: Boolean
+    ): ServiceCategory {
+        requireAdminSession(adminUser)
+        if (category.description != null &&
+            category.description.length > MAX_SERVICE_CATEGORY_DESCRIPTION_LENGTH
+        ) {
+            throw TechnicianOperationException(
+                "Descriptions must be $MAX_SERVICE_CATEGORY_DESCRIPTION_LENGTH characters or fewer."
+            )
+        }
+        if (category.iconName != null &&
+            category.iconName.length > MAX_SERVICE_CATEGORY_ICON_NAME_LENGTH
+        ) {
+            throw TechnicianOperationException(
+                "Icon names must be $MAX_SERVICE_CATEGORY_ICON_NAME_LENGTH characters or fewer."
+            )
+        }
+        val normalizedName = normalizeServiceCategoryName(category.name)
+        try {
+            val nameKey = serviceCategoryNameKey(normalizedName)
+            val collection = firestore.collection(SERVICE_CATEGORIES_COLLECTION)
+            val reference = collection.document(category.id)
+            val currentForName = if (createOnly) null else reference.get().await()
+            if (!createOnly && currentForName?.exists() != true) {
+                throw TechnicianOperationException(
+                    "This service category no longer exists. Refresh and try again."
+                )
+            }
+            val nameChanged = currentForName == null ||
+                serviceCategoryNameKey(currentForName.getString("categoryName").orEmpty()) !=
+                nameKey
+            val duplicate = nameChanged && collection.get()
+                .await()
+                .documents
+                .any { document ->
+                    document.id != category.id &&
+                        document.getString("categoryName")
+                            ?.let(::serviceCategoryNameKey) == nameKey
+                }
+            if (duplicate) {
+                throw TechnicianOperationException(
+                    "A service category with this name already exists."
+                )
+            }
+
+            val isActive = firestore.runTransaction { transaction ->
+                val current = transaction.get(reference)
+                if (createOnly && current.exists()) {
+                    throw TechnicianOperationException(
+                        "A service category with this name or ID already exists."
+                    )
+                }
+                if (!createOnly && !current.exists()) {
+                    throw TechnicianOperationException(
+                        "This service category no longer exists. Refresh and try again."
+                    )
+                }
+                val createdAt = if (current.exists()) {
+                    current.get("createdAt") ?: FieldValue.serverTimestamp()
+                } else {
+                    FieldValue.serverTimestamp()
+                }
+                val isActive = if (createOnly) {
+                    category.isActive
+                } else {
+                    when (current.getString("status")) {
+                        ACTIVE_STATUS -> true
+                        INACTIVE_STATUS -> false
+                        else -> throw TechnicianOperationException(
+                            "This service category has an invalid availability status."
+                        )
+                    }
+                }
+                transaction.set(
+                    reference,
+                    mapOf(
+                        "categoryName" to normalizedName,
+                        "description" to category.description,
+                        "iconName" to category.iconName,
+                        "status" to if (isActive) ACTIVE_STATUS else INACTIVE_STATUS,
+                        "createdAt" to createdAt,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                )
+                isActive
+            }.await()
+            return category.copy(name = normalizedName, isActive = isActive)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TechnicianOperationException) {
+            throw error
+        } catch (error: Exception) {
+            throw TechnicianOperationException(error.toTechnicianMessage(), error)
+        }
+    }
+
+    private fun validateServiceCategoryName(value: String): String {
+        val name = normalizeServiceCategoryName(value)
+        if (name.isBlank()) {
+            throw TechnicianOperationException("Enter a service category name.")
+        }
+        if (name.length > MAX_SERVICE_CATEGORY_NAME_LENGTH) {
+            throw TechnicianOperationException(
+                "Category names must be $MAX_SERVICE_CATEGORY_NAME_LENGTH characters or fewer."
+            )
+        }
+        return name
+    }
+
+    private fun normalizeServiceCategoryName(value: String): String =
+        value.trim().replace(Regex("\\s+"), " ")
+
+    private fun serviceCategoryNameKey(value: String): String =
+        normalizeServiceCategoryName(value).lowercase(Locale.ROOT)
+
+    private fun serviceCategoryIdFromName(name: String): String {
+        val id = name.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), "-")
+            .trim('-')
+            .take(MAX_SERVICE_CATEGORY_ID_LENGTH)
+            .trimEnd('-')
+        if (id.isBlank()) {
+            throw TechnicianOperationException(
+                "Choose a name containing letters or numbers so it can be used as a category ID."
+            )
+        }
+        return id
     }
 
     suspend fun loadPublicTechnicianProfiles(user: User): List<TechnicianProfile> {
@@ -818,8 +1180,15 @@ class TechnicianRepository(
                 .filter { it.email.isNullOrBlank() }
                 .map(User::uid)
             val resolvedEmails = mutableMapOf<String, String>()
-            missingEmailUids.chunked(ADMIN_EMAIL_SYNC_BATCH_SIZE).forEach { batch ->
-                resolvedEmails.putAll(syncAdminAccountEmails(batch))
+            if (missingEmailUids.isNotEmpty()) {
+                try {
+                    missingEmailUids.chunked(ADMIN_EMAIL_SYNC_BATCH_SIZE).forEach { batch ->
+                        resolvedEmails.putAll(syncAdminAccountEmails(batch))
+                    }
+                } catch (_: Exception) {
+                    // Cloud Function not deployed — skip email enrichment gracefully.
+                    // Emails stored in Firestore at registration are still shown.
+                }
             }
 
             users.map { account ->
@@ -875,6 +1244,7 @@ class TechnicianRepository(
                         )
                     AccountStatus.ACTIVE ->
                         currentStatus in setOf(
+                            AccountStatus.PENDING,
                             AccountStatus.SUSPENDED,
                             AccountStatus.DEACTIVATED
                         )
@@ -893,6 +1263,21 @@ class TechnicianRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+
+                // When activating a technician, make them discoverable.
+                // When deactivating, hide them from the directory.
+                if (role == UserRole.TECHNICIAN.name) {
+                    val profileReference = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                        .document(targetUid)
+                    val profileSnapshot = transaction.get(profileReference)
+                    if (profileSnapshot.exists()) {
+                        val discoverable = newStatus == AccountStatus.ACTIVE
+                        transaction.update(
+                            profileReference,
+                            mapOf("isDiscoverable" to discoverable)
+                        )
+                    }
+                }
                 true
             }.await()
         } catch (error: CancellationException) {
@@ -1547,12 +1932,6 @@ class TechnicianRepository(
 
         var uploadedPhotoAsset: CloudinaryUploadResult? = null
         try {
-            val activeCategoryIds = loadServiceCategories(user).mapTo(mutableSetOf()) { it.id }
-            if (categories.any { it !in activeCategoryIds }) {
-                throw TechnicianOperationException(
-                    "One or more selected services are no longer available. Update your selections."
-                )
-            }
             uploadedPhotoAsset = newPhotoUri?.let {
                 storageService.uploadProfilePhoto(it, ownerUid = user.uid)
             }
@@ -1572,23 +1951,48 @@ class TechnicianRepository(
                 workingHours = schedule
             )
             val updatedAt = com.google.firebase.Timestamp.now()
-            val batch = firestore.batch()
-            batch.set(
-                firestore.collection(TECHNICIAN_PROFILES_COLLECTION).document(user.uid),
-                UserFirestoreMapper.toFirestoreMap(profile),
-                SetOptions.merge()
-            )
-            batch.update(
-                firestore.collection(USERS_COLLECTION).document(user.uid),
-                mapOf(
-                    "displayName" to name,
-                    "city" to serviceCity,
-                    "phoneNumber" to phone,
-                    "photoUrl" to photoUrl,
-                    "updatedAt" to updatedAt
+            val profileReference = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                .document(user.uid)
+            firestore.runTransaction { transaction ->
+                val existingProfile = transaction.get(profileReference)
+                val existingCategoryIds = (
+                    existingProfile.get("serviceCategoryIds") as? List<*>
+                    )
+                    .orEmpty()
+                    .filterIsInstance<String>()
+                    .toSet()
+                val categorySnapshots = categories.map { categoryId ->
+                    transaction.get(
+                        firestore.collection(SERVICE_CATEGORIES_COLLECTION)
+                            .document(categoryId)
+                    )
+                }
+                categories.forEachIndexed { index, categoryId ->
+                    val categoryIsActive =
+                        categorySnapshots[index].getString("status") == ACTIVE_STATUS
+                    if (!categoryIsActive && categoryId !in existingCategoryIds) {
+                        throw TechnicianOperationException(
+                            "One or more selected services are no longer available. Choose active services."
+                        )
+                    }
+                }
+                transaction.set(
+                    profileReference,
+                    UserFirestoreMapper.toFirestoreMap(profile),
+                    SetOptions.merge()
                 )
-            )
-            batch.commit().await()
+                transaction.update(
+                    firestore.collection(USERS_COLLECTION).document(user.uid),
+                    mapOf(
+                        "displayName" to name,
+                        "city" to serviceCity,
+                        "phoneNumber" to phone,
+                        "photoUrl" to photoUrl,
+                        "updatedAt" to updatedAt
+                    )
+                )
+                true
+            }.await()
             return profile
         } catch (error: CancellationException) {
             uploadedPhotoAsset?.deleteToken?.let { token ->
@@ -1740,10 +2144,14 @@ class TechnicianRepository(
         const val ADMIN_DASHBOARD_ACTIVITY_LIMIT = 5
         const val ADMIN_EMAIL_SYNC_BATCH_SIZE = 100
         const val ADMIN_DOCUMENT_LOOKUP_BATCH_SIZE = 30
+        const val MAX_ADMIN_PROFILE_NAME_LENGTH = 100
+        const val MAX_SERVICE_CATEGORY_ID_LENGTH = 100
+        const val MAX_SERVICE_CATEGORY_ICON_NAME_LENGTH = 40
         const val ADMIN_ACCOUNT_EMAILS_CALLABLE = "syncAdminAccountEmails"
         const val SIGNED_VERIFICATION_URL_CALLABLE = "getSignedVerificationDocumentUrl"
         const val MAX_FILE_NAME_LENGTH = 255
         const val ACTIVE_STATUS = "ACTIVE"
+        const val INACTIVE_STATUS = "INACTIVE"
         const val MAX_PROFILE_ITEMS = 20
         const val MAX_SKILL_LENGTH = 60
         const val MAX_WORKING_DAYS = 7
