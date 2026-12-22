@@ -1180,8 +1180,15 @@ class TechnicianRepository(
                 .filter { it.email.isNullOrBlank() }
                 .map(User::uid)
             val resolvedEmails = mutableMapOf<String, String>()
-            missingEmailUids.chunked(ADMIN_EMAIL_SYNC_BATCH_SIZE).forEach { batch ->
-                resolvedEmails.putAll(syncAdminAccountEmails(batch))
+            if (missingEmailUids.isNotEmpty()) {
+                try {
+                    missingEmailUids.chunked(ADMIN_EMAIL_SYNC_BATCH_SIZE).forEach { batch ->
+                        resolvedEmails.putAll(syncAdminAccountEmails(batch))
+                    }
+                } catch (_: Exception) {
+                    // Cloud Function not deployed — skip email enrichment gracefully.
+                    // Emails stored in Firestore at registration are still shown.
+                }
             }
 
             users.map { account ->
@@ -1237,6 +1244,7 @@ class TechnicianRepository(
                         )
                     AccountStatus.ACTIVE ->
                         currentStatus in setOf(
+                            AccountStatus.PENDING,
                             AccountStatus.SUSPENDED,
                             AccountStatus.DEACTIVATED
                         )
@@ -1255,6 +1263,21 @@ class TechnicianRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+
+                // When activating a technician, make them discoverable.
+                // When deactivating, hide them from the directory.
+                if (role == UserRole.TECHNICIAN.name) {
+                    val profileReference = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
+                        .document(targetUid)
+                    val profileSnapshot = transaction.get(profileReference)
+                    if (profileSnapshot.exists()) {
+                        val discoverable = newStatus == AccountStatus.ACTIVE
+                        transaction.update(
+                            profileReference,
+                            mapOf("isDiscoverable" to discoverable)
+                        )
+                    }
+                }
                 true
             }.await()
         } catch (error: CancellationException) {
