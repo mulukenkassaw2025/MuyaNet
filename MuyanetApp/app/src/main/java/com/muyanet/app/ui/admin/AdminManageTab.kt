@@ -78,7 +78,7 @@ fun AdminManageTab(
             modifier = modifier
         )
         AdminManageSection.REVIEWS -> AdminReviewModerationScreen(
-            adminUser = user,
+            user = user,
             repository = repository,
             onNavigateBack = { activeSection = AdminManageSection.NONE },
             onSignOut = onSignOut,
