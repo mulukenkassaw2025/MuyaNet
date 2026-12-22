@@ -146,7 +146,7 @@ service cloud.firestore {
             (request.resource.data.accountStatus == 'DEACTIVATED'
               && resource.data.accountStatus in ['PENDING', 'ACTIVE', 'SUSPENDED'])
             || (request.resource.data.accountStatus == 'ACTIVE'
-              && resource.data.accountStatus in ['SUSPENDED', 'DEACTIVATED'])
+              && resource.data.accountStatus in ['PENDING', 'SUSPENDED', 'DEACTIVATED'])
           )
           && request.resource.data.updatedAt == request.time;
       }
@@ -255,10 +255,13 @@ service cloud.firestore {
         && !('isDiscoverable' in request.resource.data.keys())
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
         && validTechnicianProfile();
-      allow update: if isOwner(uid)
+      allow update: if (isOwner(uid)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isDiscoverable'])
         && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN'
-        && validTechnicianProfile();
+        && validTechnicianProfile())
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDiscoverable'])
+          && request.resource.data.isDiscoverable is bool);
       allow delete: if isAdmin();
     }
 
@@ -343,8 +346,7 @@ service cloud.firestore {
           && data.keys().hasAll(['customerUid', 'technicianUid', 'createdAt'])
           && data.customerUid == customerUid
           && data.technicianUid == technicianUid
-          && data.customerUid + '_' + data.technicianUid == favoriteId
-          && data.createdAt is timestamp;
+          && data.customerUid + '_' + data.technicianUid == favoriteId;
       }
 
       allow read: if isAdmin()
@@ -385,9 +387,7 @@ service cloud.firestore {
             || (data.comment is string
               && data.comment.size() > 0
               && data.comment.size() <= 1000))
-          && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED']
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED'];
       }
 
       allow read: if isAdmin()
