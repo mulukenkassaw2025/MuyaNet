@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,13 +66,13 @@ import com.muyanet.app.ui.components.ErrorStateView
 import com.muyanet.app.ui.components.InfoRow
 import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetCard
-import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatTile
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.UserAvatar
 import com.muyanet.app.ui.components.badgeTone
 import com.muyanet.app.ui.theme.BrandAccent
+import com.muyanet.app.ui.theme.BrandPrimary
 import com.muyanet.app.ui.theme.StatusSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -134,21 +135,48 @@ fun TechnicianDashboardScreen(
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        MuyaNetTopBar(
-            title = "Dashboard",
-            subtitle = "Welcome back, ${user.displayName}",
-            actions = {
-                IconButton(
-                    onClick = { scope.launch { reloadDashboard() } },
-                    enabled = !isLoading
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh dashboard"
+        // Brand header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UserAvatar(
+                    displayName = user.displayName,
+                    photoUrl = user.photoUrl,
+                    size = 44.dp
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "Hi, ${user.displayName.split(" ").firstOrNull() ?: user.displayName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Technician",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = com.muyanet.app.ui.theme.BrandPrimary,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
-        )
+            IconButton(
+                onClick = { scope.launch { reloadDashboard() } },
+                enabled = !isLoading
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh dashboard"
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -157,6 +185,21 @@ fun TechnicianDashboardScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            // Hero label
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "MuyaNet",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BrandPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Your Dashboard",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
             when {
                 isLoading -> LoadingIndicator(message = "Loading your dashboard…")
                 loadError != null -> ErrorStateView(
