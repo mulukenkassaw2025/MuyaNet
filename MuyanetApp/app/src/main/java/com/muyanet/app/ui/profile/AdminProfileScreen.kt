@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -146,30 +147,43 @@ fun AdminProfileScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            MuyaNetTopBar(
-                title = "Admin profile",
-                subtitle = "Profile and account security",
-                onNavigateBack = onNavigateBack
-            )
-        }
+        topBar = {}
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Brand header matching customer profile style
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Profile",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = com.muyanet.app.ui.theme.BrandPrimary
+                    )
+                    Text(
+                        text = "Manage your admin profile and account security",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             feedback?.let { (message, type) ->
                 FeedbackMessage(message = message, type = type)
             }
-
-            SectionHeader(
-                title = "Administrator profile",
-                subtitle = "Your shared MuyaNet account information"
-            )
             MuyaNetCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
