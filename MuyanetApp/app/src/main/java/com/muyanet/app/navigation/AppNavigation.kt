@@ -563,6 +563,7 @@ private fun HomeScreen(
                 UserRole.TECHNICIAN -> TechnicianHomeShell(
                     user = user,
                     repository = technicianRepository,
+                    authRepository = authRepository,
                     onEditTechnicianProfile = onEditTechnicianProfile,
                     onManageVerification = onManageVerification,
                     onSignOut = authRepository::signOut,
@@ -572,6 +573,7 @@ private fun HomeScreen(
                 UserRole.CUSTOMER -> CustomerHomeShell(
                     user = user,
                     repository = technicianRepository,
+                    authRepository = authRepository,
                     onSignOut = authRepository::signOut
                 )
                 UserRole.ADMIN -> AdminDashboardScreen(
@@ -776,6 +778,7 @@ private fun AdminAccountDestination(
 private fun TechnicianHomeShell(
     user: User,
     repository: TechnicianRepository,
+    authRepository: AuthRepository,
     onEditTechnicianProfile: () -> Unit,
     onManageVerification: () -> Unit,
     onSignOut: () -> Unit,
@@ -882,6 +885,7 @@ private fun TechnicianHomeShell(
                 AccountProfileScreen(
                     user = user,
                     repository = repository,
+                    authRepository = authRepository,
                     onSignOut = onSignOut,
                     onEditTechnicianProfile = onEditTechnicianProfile,
                     onManageVerification = onManageVerification
@@ -895,6 +899,7 @@ private fun TechnicianHomeShell(
 private fun CustomerHomeShell(
     user: User,
     repository: TechnicianRepository,
+    authRepository: AuthRepository,
     onSignOut: () -> Unit
 ) {
     val tabNavController = rememberNavController()
@@ -1057,6 +1062,7 @@ private fun CustomerHomeShell(
                 AccountProfileScreen(
                     user = user,
                     repository = repository,
+                    authRepository = authRepository,
                     onSignOut = onSignOut
                 )
             }

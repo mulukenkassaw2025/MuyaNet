@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.muyanet.app.data.model.CustomerAccountDetails
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
+import com.muyanet.app.data.repository.AuthRepository
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.admin.ReviewModerationSection
 import com.muyanet.app.ui.components.BadgeTone
@@ -70,6 +71,7 @@ import java.util.Date
 fun AccountProfileScreen(
     user: User,
     repository: TechnicianRepository,
+    authRepository: AuthRepository,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
     onEditTechnicianProfile: (() -> Unit)? = null,
@@ -77,6 +79,7 @@ fun AccountProfileScreen(
 ) {
     var showSignOutDialog by remember { mutableStateOf(false) }
     var showCustomerEditDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
     var customerEditFeedback by remember(user.uid) { mutableStateOf<String?>(null) }
     val email = remember(user.uid) { repository.authenticatedEmail(user) }
 
@@ -285,12 +288,8 @@ fun AccountProfileScreen(
                 MuyaNetCard(contentPadding = 0.dp) {
                     ProfileActionRow(
                         icon = Icons.Rounded.Lock,
-                        title = "Send password reset email",
-                        onClick = {
-                            email?.let { addr ->
-                                // Password reset handled via auth repo — no-op here if not wired
-                            }
-                        }
+                        title = "Change password",
+                        onClick = { showChangePasswordDialog = true }
                     )
                 }
             }
@@ -345,6 +344,14 @@ fun AccountProfileScreen(
                 customerEditFeedback = message
                 showCustomerEditDialog = false
             }
+        )
+    }
+
+    if (showChangePasswordDialog) {
+        ChangePasswordDialog(
+            authRepository = authRepository,
+            onDismiss = { showChangePasswordDialog = false },
+            onChanged = { showChangePasswordDialog = false }
         )
     }
 }
@@ -460,6 +467,96 @@ private fun CustomerAccountEditDialog(
         },
         dismissButton = {
             TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun ChangePasswordDialog(
+    authRepository: AuthRepository,
+    onDismiss: () -> Unit,
+    onChanged: () -> Unit
+) {
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = { Text("Change Password") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                errorMessage?.let {
+                    FeedbackMessage(message = it, type = FeedbackType.ERROR)
+                }
+                successMessage?.let {
+                    FeedbackMessage(message = it, type = FeedbackType.SUCCESS)
+                }
+                CustomTextField(
+                    value = currentPassword,
+                    onValueChange = { currentPassword = it },
+                    label = "Current password",
+                    enabled = !isSaving && successMessage == null,
+                    isPasswordField = true
+                )
+                CustomTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it },
+                    label = "New password",
+                    enabled = !isSaving && successMessage == null,
+                    isPasswordField = true
+                )
+                CustomTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = "Confirm new password",
+                    enabled = !isSaving && successMessage == null,
+                    isPasswordField = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isSaving && successMessage == null,
+                onClick = {
+                    errorMessage = null
+                    if (newPassword != confirmPassword) {
+                        errorMessage = "New passwords do not match."
+                        return@TextButton
+                    }
+                    isSaving = true
+                    scope.launch {
+                        try {
+                            authRepository.changePassword(currentPassword, newPassword)
+                            successMessage = "Password changed successfully."
+                            kotlinx.coroutines.delay(1200)
+                            onChanged()
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            errorMessage = error.message ?: "Could not change password."
+                        } finally {
+                            isSaving = false
+                        }
+                    }
+                }
+            ) {
+                Text(if (isSaving) "Changing…" else "Change Password")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSaving, onClick = onDismiss) {
+                Text("Cancel")
+            }
         }
     )
 }
