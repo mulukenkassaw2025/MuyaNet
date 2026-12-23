@@ -479,4 +479,24 @@
     <string name="document_could_not_be_opened">የተመረጠውን ሰነድ መክፈት አልተቻለም።</string>
     <string name="document_empty">የተመረጠው ሰነድ ባዶ ነው።</string>
     <string name="document_too_large">እያንዳንዱ ሰነድ ከ10 ሜባ መብለጥ የለበትም።</string>
+    <string name="edit_professional_profile">የሙያ መገለጫ አስተካክል</string>
+    <string name="refresh_availability">ዝግጁነትን አድስ</string>
+    <string name="loading_availability">ዝግጁነትዎን በመጫን ላይ…</string>
+    <string name="working_days">የስራ ቀኖች</string>
+    <string name="could_not_load_availability">ዝግጁነትዎን መጫን አልተቻለም።</string>
+    <string name="could_not_save_availability">ዝግጁነትዎን ማስቀመጥ አልተቻለም።</string>
+    <string name="could_not_load_portfolio">ፖርትፎሊዮዎን መጫን አልተቻለም።</string>
+    <string name="could_not_delete_image">ይህን ምስል መሰረዝ አልተቻለም። እባክዎ እንደገና ይሞክሩ።</string>
+    <string name="portfolio_image_deleted">የፖርትፎሊዮ ምስል ተሰርዟል።</string>
+    <string name="refresh_portfolio">ፖርትፎሊዮን አድስ</string>
+    <string name="uploading_photo">ፎቶን በመጫን ላይ…</string>
+    <string name="loading_portfolio">ፖርትፎሊዮን በመጫን ላይ…</string>
+    <string name="uploaded_photos">የተጫኑ ፎቶዎች</string>
+    <string name="could_not_load_technician_verification">የማረጋገጫ ሁኔታን መጫን አልተቻለም።</string>
+    <string name="verification_review_subtitle">የመታወቂያና የሙያ ግምገማ</string>
+    <string name="refresh_verification_status">የማረጋገጫ ሁኔታን አድስ</string>
+    <string name="corrected_documents_needed">የተስተካከሉ ሰነዶችን እንደገና ያስገቡ።</string>
+    <string name="choose_supported_document">PDF፣ JPEG፣ PNG ወይም WebP ሰነድ ይምረጡ።</string>
+    <string name="document_type_mismatch">የተመረጠው የፋይል አይነት ከሰነዱ ይዘት ጋር አይዛመድም።</string>
+    <string name="verification_document_fallback_name">የማረጋገጫ-ሰነድ</string>
 </resources>

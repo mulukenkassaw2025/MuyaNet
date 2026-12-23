@@ -33,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AppNotification
 import com.muyanet.app.data.model.NotificationType
 import com.muyanet.app.data.model.User
@@ -58,6 +60,7 @@ fun NotificationScreen(
     var isLoading by remember(user.uid) { mutableStateOf(true) }
     var loadError by remember(user.uid) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val couldNotLoadNotifications = stringResource(R.string.could_not_load_notifications)
 
     suspend fun loadNotifications() {
         isLoading = true
@@ -67,7 +70,7 @@ fun NotificationScreen(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            loadError = error.message ?: "Could not load notifications."
+            loadError = error.message ?: couldNotLoadNotifications
         } finally {
             isLoading = false
         }
@@ -88,13 +91,13 @@ fun NotificationScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Notifications",
+                    text = stringResource(R.string.notifications_title),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = BrandPrimary
                 )
                 Text(
-                    text = "Stay updated with your account activity",
+                    text = stringResource(R.string.notifications_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -102,7 +105,7 @@ fun NotificationScreen(
             IconButton(onClick = { scope.launch { loadNotifications() } }) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh notifications"
+                    contentDescription = stringResource(R.string.refresh_notifications)
                 )
             }
         }
@@ -110,7 +113,7 @@ fun NotificationScreen(
         when {
             isLoading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
+                    LoadingIndicator(message = stringResource(R.string.loading))
                 }
             }
             loadError != null -> {
@@ -125,8 +128,8 @@ fun NotificationScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyStateView(
                         icon = Icons.Rounded.Notifications,
-                        title = "No notifications yet",
-                        message = "You will receive updates about your account, verifications, and reviews here."
+                        title = stringResource(R.string.no_notifications),
+                        message = stringResource(R.string.notifications_empty_message)
                     )
                 }
             }

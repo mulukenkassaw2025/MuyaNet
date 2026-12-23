@@ -43,14 +43,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.TechnicianProfile
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.WorkingDay
 import com.muyanet.app.data.model.WorkingDaySchedule
 import com.muyanet.app.data.repository.TechnicianRepository
+import com.muyanet.app.ui.language.localizedLabel
 import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.CustomOutlinedButton
@@ -90,6 +93,13 @@ fun TechnicianAvailabilityScreen(
     var feedback by remember { mutableStateOf<Pair<String, FeedbackType>?>(null) }
     var showSignOutDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val couldNotLoadAvailability = stringResource(R.string.could_not_load_availability)
+    val couldNotSaveAvailability = stringResource(R.string.could_not_save_availability)
+    val duplicateWorkingDay = stringResource(R.string.duplicate_working_day)
+    val validWorkingHours = stringResource(R.string.valid_working_hours)
+    val availabilityRequiresWorkingDay =
+        stringResource(R.string.availability_requires_working_day)
+    val availabilitySaved = stringResource(R.string.availability_saved)
 
     suspend fun reloadProfile() {
         isLoading = true
@@ -111,7 +121,7 @@ fun TechnicianAvailabilityScreen(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            loadError = error.message ?: "Could not load your availability."
+            loadError = error.message ?: couldNotLoadAvailability
         } finally {
             isLoading = false
         }
@@ -168,19 +178,19 @@ fun TechnicianAvailabilityScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.back)
                         )
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Availability",
+                        text = stringResource(R.string.availability_title),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Manage your schedule and working hours",
+                        text = stringResource(R.string.manage_schedule_hours),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -192,7 +202,7 @@ fun TechnicianAvailabilityScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh availability"
+                    contentDescription = stringResource(R.string.refresh_availability)
                 )
             }
         }
@@ -210,7 +220,9 @@ fun TechnicianAvailabilityScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             when {
-                isLoading -> LoadingIndicator(message = "Loading your availability…")
+                isLoading -> LoadingIndicator(
+                    message = stringResource(R.string.loading_availability)
+                )
                 loadError != null -> ErrorStateView(
                     message = loadError!!,
                     onRetry = { scope.launch { reloadProfile() } },
@@ -218,15 +230,15 @@ fun TechnicianAvailabilityScreen(
                 )
                 profile == null -> EmptyStateView(
                     icon = Icons.Rounded.PersonOff,
-                    title = "Professional profile required",
-                    message = "Set up your professional profile before managing your availability and working hours.",
-                    actionLabel = "Set up profile",
+                    title = stringResource(R.string.professional_profile_required),
+                    message = stringResource(R.string.profile_before_availability),
+                    actionLabel = stringResource(R.string.set_up_profile),
                     onAction = onEditProfile
                 )
                 else -> {
                     SectionHeader(
-                        title = "Availability status",
-                        subtitle = "Customers see this status in search results"
+                        title = stringResource(R.string.availability_status),
+                        subtitle = stringResource(R.string.customers_see_availability)
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -245,8 +257,8 @@ fun TechnicianAvailabilityScreen(
                     }
 
                     SectionHeader(
-                        title = "Working days",
-                        subtitle = "Select days and set 24-hour times (HH:mm)"
+                        title = stringResource(R.string.working_days),
+                        subtitle = stringResource(R.string.working_days_times_hint)
                     )
 
                     FlowRow(
@@ -271,11 +283,7 @@ fun TechnicianAvailabilityScreen(
                                     }
                                 } else null,
                                 label = {
-                                    Text(
-                                        dayName.lowercase()
-                                            .replaceFirstChar { it.uppercase() }
-                                            .take(3)
-                                    )
+                                    Text(day.localizedLabel(abbreviated = true))
                                 },
                                 enabled = !isSaving,
                                 colors = FilterChipDefaults.filterChipColors(
@@ -289,8 +297,8 @@ fun TechnicianAvailabilityScreen(
                     if (scheduleForSave.isEmpty()) {
                         EmptyStateView(
                             icon = Icons.Rounded.Schedule,
-                            title = "No working days selected",
-                            message = "Tap any day above to configure your start and end hours."
+                            title = stringResource(R.string.no_working_days_selected),
+                            message = stringResource(R.string.tap_day_to_schedule)
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -307,14 +315,13 @@ fun TechnicianAvailabilityScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = dayName.lowercase()
-                                                .replaceFirstChar { it.uppercase() },
+                                            text = entry.dayOfWeek.localizedLabel(),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         if (invalid) {
                                             Text(
-                                                text = "Use HH:mm (start < end)",
+                                                text = stringResource(R.string.time_format_hint),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.error
                                             )
@@ -328,7 +335,7 @@ fun TechnicianAvailabilityScreen(
                                                     workingStartTimes + (dayName to it)
                                                 feedback = null
                                             },
-                                            label = "Start",
+                                            label = stringResource(R.string.start),
                                             placeholder = "09:00",
                                             isError = invalid,
                                             modifier = Modifier.weight(1f),
@@ -340,7 +347,7 @@ fun TechnicianAvailabilityScreen(
                                                 workingEndTimes = workingEndTimes + (dayName to it)
                                                 feedback = null
                                             },
-                                            label = "End",
+                                            label = stringResource(R.string.end),
                                             placeholder = "17:00",
                                             isError = invalid,
                                             modifier = Modifier.weight(1f),
@@ -357,18 +364,18 @@ fun TechnicianAvailabilityScreen(
                     }
 
                     CustomButton(
-                        text = "Save availability",
+                        text = stringResource(R.string.save_availability),
                         leadingIcon = Icons.Rounded.Save,
                         onClick = {
                             val validationError = when {
                                 scheduleForSave.map { it.dayOfWeek }.distinct().size !=
                                     scheduleForSave.size ->
-                                    "Select each working day only once."
+                                    duplicateWorkingDay
                                 scheduleForSave.any { !it.isValid } ->
-                                    "Enter valid working hours (HH:mm) for every selected day."
+                                    validWorkingHours
                                 availabilityStatus != AvailabilityStatus.OFF_DUTY &&
                                     scheduleForSave.isEmpty() ->
-                                    "Available or Busy status requires at least one working day."
+                                    availabilityRequiresWorkingDay
                                 else -> null
                             }
                             if (validationError != null) {
@@ -383,13 +390,12 @@ fun TechnicianAvailabilityScreen(
                                             availabilityStatus = availabilityStatus,
                                             workingHours = scheduleForSave
                                         )
-                                        feedback =
-                                            "Your availability was saved." to FeedbackType.SUCCESS
+                                        feedback = availabilitySaved to FeedbackType.SUCCESS
                                     } catch (error: CancellationException) {
                                         throw error
                                     } catch (error: Exception) {
                                         feedback = (error.message
-                                            ?: "Could not save your availability.") to FeedbackType.ERROR
+                                            ?: couldNotSaveAvailability) to FeedbackType.ERROR
                                     } finally {
                                         isSaving = false
                                     }
@@ -405,14 +411,14 @@ fun TechnicianAvailabilityScreen(
 
             if (!embeddedInBottomNav) {
                 CustomOutlinedButton(
-                    text = "Edit professional profile",
+                    text = stringResource(R.string.edit_professional_profile),
                     leadingIcon = Icons.Rounded.Edit,
                     onClick = onEditProfile,
                     enabled = !isSaving,
                     fullWidth = true
                 )
                 CustomOutlinedButton(
-                    text = "Sign out",
+                    text = stringResource(R.string.sign_out),
                     leadingIcon = Icons.AutoMirrored.Rounded.Logout,
                     onClick = { showSignOutDialog = true },
                     enabled = !isSaving,
@@ -427,9 +433,9 @@ fun TechnicianAvailabilityScreen(
 
     if (showSignOutDialog) {
         ConfirmationDialog(
-            title = "Sign out of MuyaNet?",
-            message = "You can sign back in anytime using your email and password.",
-            confirmText = "Sign out",
+            title = stringResource(R.string.sign_out_confirmation),
+            message = stringResource(R.string.sign_out_message),
+            confirmText = stringResource(R.string.sign_out),
             isDestructive = true,
             icon = Icons.AutoMirrored.Rounded.Logout,
             onConfirm = {
@@ -449,9 +455,9 @@ private fun AvailabilityStatusOptionCard(
     onClick: () -> Unit
 ) {
     val description = when (status) {
-        AvailabilityStatus.AVAILABLE -> "Ready to accept new customer inquiries"
-        AvailabilityStatus.BUSY -> "Currently occupied, limited availability"
-        AvailabilityStatus.OFF_DUTY -> "Not taking requests right now"
+        AvailabilityStatus.AVAILABLE -> stringResource(R.string.ready_status_description)
+        AvailabilityStatus.BUSY -> stringResource(R.string.busy_status_description)
+        AvailabilityStatus.OFF_DUTY -> stringResource(R.string.off_duty_status_description)
     }
     Surface(
         onClick = onClick,
@@ -488,7 +494,7 @@ private fun AvailabilityStatusOptionCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = status.displayName,
+                    text = status.localizedLabel(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -499,7 +505,7 @@ private fun AvailabilityStatusOptionCard(
                 )
             }
             StatusBadge(
-                text = status.displayName,
+                text = status.localizedLabel(),
                 tone = status.badgeTone()
             )
         }

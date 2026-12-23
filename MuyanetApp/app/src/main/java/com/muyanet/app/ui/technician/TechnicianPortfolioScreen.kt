@@ -40,8 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.TechnicianPortfolioImage
 import com.muyanet.app.data.model.User
@@ -87,6 +89,9 @@ fun TechnicianPortfolioScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val couldNotLoadPortfolio = stringResource(R.string.could_not_load_portfolio)
+    val couldNotDeleteImage = stringResource(R.string.could_not_delete_image)
+    val imageDeletedMessage = stringResource(R.string.portfolio_image_deleted)
 
     suspend fun reloadPortfolio() {
         isLoading = true
@@ -96,7 +101,7 @@ fun TechnicianPortfolioScreen(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            loadError = error.message ?: "Could not load your portfolio."
+            loadError = error.message ?: couldNotLoadPortfolio
         } finally {
             isLoading = false
         }
@@ -125,13 +130,15 @@ fun TechnicianPortfolioScreen(
                         sizeBytes = details.sizeBytes,
                         onProgress = { uploadProgress = it }
                     )
-                    feedback = "Portfolio image uploaded." to FeedbackType.SUCCESS
+                    feedback = context.getString(R.string.portfolio_image_uploaded) to
+                        FeedbackType.SUCCESS
                     reloadPortfolio()
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
                     feedback = (error.message
-                        ?: "Could not upload this image. Please try again.") to FeedbackType.ERROR
+                        ?: context.getString(R.string.could_not_upload_image)) to
+                        FeedbackType.ERROR
                 } finally {
                     isUploading = false
                 }
@@ -151,13 +158,13 @@ fun TechnicianPortfolioScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Portfolio",
+                    text = stringResource(R.string.portfolio),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = BrandPrimary
                 )
                 Text(
-                    text = "Showcase your work to customers",
+                    text = stringResource(R.string.portfolio_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -168,7 +175,7 @@ fun TechnicianPortfolioScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh portfolio"
+                    contentDescription = stringResource(R.string.refresh_portfolio)
                 )
             }
         }
@@ -186,16 +193,16 @@ fun TechnicianPortfolioScreen(
         ) {
             MuyaNetCard {
                 Text(
-                    text = "Showcase your craftsmanship",
+                    text = stringResource(R.string.showcase_craftsmanship),
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Upload clear photos of completed projects so customers can see the quality of your work.",
+                    text = stringResource(R.string.upload_project_photos),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 CustomButton(
-                    text = "Add portfolio photo",
+                    text = stringResource(R.string.add_portfolio_photo),
                     leadingIcon = Icons.Rounded.AddPhotoAlternate,
                     onClick = { imagePicker.launch("image/*") },
                     enabled = !isUploading,
@@ -208,7 +215,7 @@ fun TechnicianPortfolioScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Uploading photo…",
+                                text = stringResource(R.string.uploading_photo),
                                 style = MaterialTheme.typography.labelMedium
                             )
                             Text(
@@ -235,7 +242,9 @@ fun TechnicianPortfolioScreen(
             }
 
             when {
-                isLoading -> LoadingIndicator(message = "Loading portfolio…")
+                isLoading -> LoadingIndicator(
+                    message = stringResource(R.string.loading_portfolio)
+                )
                 loadError != null -> ErrorStateView(
                     message = loadError!!,
                     onRetry = { scope.launch { reloadPortfolio() } },
@@ -243,15 +252,19 @@ fun TechnicianPortfolioScreen(
                 )
                 images.isEmpty() -> EmptyStateView(
                     icon = Icons.Rounded.PhotoLibrary,
-                    title = "Your portfolio is empty",
-                    message = "Add photos of past installations, repairs, or finished jobs to build trust with customers.",
-                    actionLabel = "Upload first photo",
+                    title = stringResource(R.string.portfolio_empty),
+                    message = stringResource(R.string.add_photos_to_build_trust),
+                    actionLabel = stringResource(R.string.upload_first_photo),
                     onAction = { if (!isUploading) imagePicker.launch("image/*") }
                 )
                 else -> {
                     SectionHeader(
-                        title = "Uploaded photos",
-                        subtitle = "${images.size} ${if (images.size == 1) "photo" else "photos"} visible to customers"
+                        title = stringResource(R.string.uploaded_photos),
+                        subtitle = if (images.size == 1) {
+                            stringResource(R.string.photos_visible_one)
+                        } else {
+                            stringResource(R.string.photos_visible_count, images.size)
+                        }
                     )
                     images.forEach { image ->
                         PortfolioImageCard(
@@ -266,7 +279,7 @@ fun TechnicianPortfolioScreen(
 
             if (!embeddedInBottomNav) {
                 CustomOutlinedButton(
-                    text = "Sign out",
+                    text = stringResource(R.string.sign_out),
                     leadingIcon = Icons.AutoMirrored.Rounded.Logout,
                     onClick = { showSignOutDialog = true },
                     enabled = !isUploading,
@@ -288,9 +301,9 @@ fun TechnicianPortfolioScreen(
 
     imagePendingDeletion?.let { image ->
         ConfirmationDialog(
-            title = "Delete portfolio photo?",
-            message = "This photo will be permanently removed from your public portfolio.",
-            confirmText = "Delete",
+            title = stringResource(R.string.delete_portfolio_photo),
+            message = stringResource(R.string.delete_portfolio_photo_message),
+            confirmText = stringResource(R.string.delete),
             isDestructive = true,
             enabled = !isUploading,
             icon = Icons.Rounded.DeleteOutline,
@@ -301,14 +314,13 @@ fun TechnicianPortfolioScreen(
                     try {
                         repository.deletePortfolioImage(user, image)
                         imagePendingDeletion = null
-                        feedback = "Portfolio image deleted." to FeedbackType.SUCCESS
+                        feedback = imageDeletedMessage to FeedbackType.SUCCESS
                         reloadPortfolio()
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
                         imagePendingDeletion = null
-                        feedback = (error.message
-                            ?: "Could not delete this image. Please try again.") to FeedbackType.ERROR
+                        feedback = (error.message ?: couldNotDeleteImage) to FeedbackType.ERROR
                     } finally {
                         isUploading = false
                     }
@@ -320,9 +332,9 @@ fun TechnicianPortfolioScreen(
 
     if (showSignOutDialog) {
         ConfirmationDialog(
-            title = "Sign out of MuyaNet?",
-            message = "You can sign back in anytime using your email and password.",
-            confirmText = "Sign out",
+            title = stringResource(R.string.sign_out_confirmation),
+            message = stringResource(R.string.sign_out_message),
+            confirmText = stringResource(R.string.sign_out),
             isDestructive = true,
             icon = Icons.AutoMirrored.Rounded.Logout,
             onConfirm = {
@@ -344,7 +356,7 @@ private fun PortfolioImageCard(
     MuyaNetCard(contentPadding = 12.dp) {
         PortfolioImagePreview(
             downloadUrl = image.downloadUrl,
-            contentDescription = "Portfolio image",
+            contentDescription = stringResource(R.string.portfolio_image_content_description),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(210.dp),
@@ -368,7 +380,7 @@ private fun PortfolioImageCard(
                 )
             }
             CustomOutlinedButton(
-                text = "Delete",
+                text = stringResource(R.string.delete),
                 leadingIcon = Icons.Rounded.DeleteOutline,
                 onClick = onDelete,
                 enabled = enabled,

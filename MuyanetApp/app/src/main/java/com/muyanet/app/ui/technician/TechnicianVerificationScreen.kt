@@ -43,8 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
 import com.muyanet.app.data.model.TechnicianVerificationRequest
@@ -64,6 +66,7 @@ import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetCard
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.badgeTone
+import com.muyanet.app.ui.language.localizedLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,6 +101,7 @@ fun TechnicianVerificationScreen(
     var feedback by remember { mutableStateOf<Pair<String, FeedbackType>?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val couldNotLoadVerification = stringResource(R.string.could_not_load_technician_verification)
 
     suspend fun reloadRequests() {
         isLoading = true
@@ -107,7 +111,7 @@ fun TechnicianVerificationScreen(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            loadError = error.message ?: "Could not load verification status."
+            loadError = error.message ?: couldNotLoadVerification
         } finally {
             isLoading = false
         }
@@ -124,7 +128,10 @@ fun TechnicianVerificationScreen(
         if (uris.isEmpty()) return
         val error = when {
             uris.size > MAX_VERIFICATION_DOCUMENTS ->
-                "Select no more than $MAX_VERIFICATION_DOCUMENTS documents per submission."
+                context.getString(
+                    R.string.document_selection_limit,
+                    MAX_VERIFICATION_DOCUMENTS
+                )
             else -> null
         }
         when (type) {
@@ -166,14 +173,25 @@ fun TechnicianVerificationScreen(
                     VerificationType.IDENTITY -> identityUris = emptyList()
                     VerificationType.PROFESSIONAL -> professionalUris = emptyList()
                 }
-                feedback = "${type.displayName} documents submitted for review." to
+                val typeLabel = context.getString(
+                    if (type == VerificationType.IDENTITY) {
+                        R.string.identity_verification
+                    } else {
+                        R.string.professional_qualifications
+                    }
+                )
+                feedback = context.getString(
+                    R.string.verification_documents_submitted,
+                    typeLabel
+                ) to
                     FeedbackType.SUCCESS
                 reloadRequests()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 feedback = (error.message
-                    ?: "Could not submit these documents. Please try again.") to FeedbackType.ERROR
+                    ?: context.getString(R.string.could_not_submit_documents)) to
+                    FeedbackType.ERROR
                 reloadRequests()
             } finally {
                 submittingType = null
@@ -206,18 +224,18 @@ fun TechnicianVerificationScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back"
+                        contentDescription = stringResource(R.string.back)
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Verification",
+                        text = stringResource(R.string.verification),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Identity & professional review",
+                        text = stringResource(R.string.verification_review_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -229,7 +247,7 @@ fun TechnicianVerificationScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh verification status"
+                    contentDescription = stringResource(R.string.refresh_verification_status)
                 )
             }
         }
@@ -243,7 +261,10 @@ fun TechnicianVerificationScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             FeedbackMessage(
-                message = "Upload clear copies of your documents. Accepted formats: PDF, JPEG, PNG, or WebP (max 10 MB each, up to $MAX_VERIFICATION_DOCUMENTS files).",
+                message = stringResource(
+                    R.string.verification_upload_instructions,
+                    MAX_VERIFICATION_DOCUMENTS
+                ),
                 type = FeedbackType.INFO
             )
 
@@ -254,7 +275,10 @@ fun TechnicianVerificationScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Uploading ${submittingType?.displayName?.lowercase()} documents…",
+                            text = stringResource(
+                                R.string.uploading_document_type,
+                                submittingType?.localizedLabel().orEmpty()
+                            ),
                             style = MaterialTheme.typography.labelLarge
                         )
                         Text(
@@ -280,7 +304,9 @@ fun TechnicianVerificationScreen(
             }
 
             when {
-                isLoading -> LoadingIndicator(message = "Loading verification requests…")
+                isLoading -> LoadingIndicator(
+                    message = stringResource(R.string.loading_verification_requests)
+                )
                 loadError != null -> ErrorStateView(
                     message = loadError!!,
                     onRetry = { scope.launch { reloadRequests() } },
@@ -354,21 +380,22 @@ private fun VerificationSubmissionSection(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = type.displayName,
+                    text = type.localizedLabel(),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
             StatusBadge(
-                text = latest?.status?.displayName ?: "Not submitted",
+                text = latest?.status?.localizedLabel()
+                    ?: stringResource(R.string.not_submitted),
                 tone = latest?.status?.badgeTone() ?: BadgeTone.NEUTRAL
             )
         }
 
         Text(
             text = if (type == VerificationType.IDENTITY) {
-                "Upload a clear government-issued identity document."
+                stringResource(R.string.identity_upload_description)
             } else {
-                "Upload certificates, licenses, or other relevant qualification documents."
+                stringResource(R.string.qualification_upload_description)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -376,13 +403,16 @@ private fun VerificationSubmissionSection(
 
         if (latest?.status == VerificationStatus.PENDING) {
             FeedbackMessage(
-                message = "Your latest submission is awaiting administrative review.",
+                message = stringResource(R.string.awaiting_admin_review),
                 type = FeedbackType.INFO
             )
         }
         if (latest?.status == VerificationStatus.APPROVED) {
             FeedbackMessage(
-                message = "Your ${type.displayName.lowercase()} verification has been approved.",
+                message = stringResource(
+                    R.string.verification_approved_notice,
+                    type.localizedLabel()
+                ),
                 type = FeedbackType.SUCCESS
             )
         }
@@ -391,9 +421,9 @@ private fun VerificationSubmissionSection(
             val formattedDate = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
                 .format(java.util.Date(latest.reviewedAtMillis ?: latest.submittedAtMillis))
             val reason = latest.rejectionReason?.takeIf(String::isNotBlank)
-                ?: "Please submit corrected documents."
+                ?: stringResource(R.string.corrected_documents_needed)
             FeedbackMessage(
-                message = "Rejected on $formattedDate: $reason",
+                message = stringResource(R.string.rejected_on_reason, formattedDate, reason),
                 type = FeedbackType.ERROR
             )
         }
@@ -417,7 +447,7 @@ private fun VerificationSubmissionSection(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Latest submission",
+                            text = stringResource(R.string.latest_submission),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -433,9 +463,9 @@ private fun VerificationSubmissionSection(
         if (canSubmit) {
             CustomTonalButton(
                 text = if (selectedCount == 0) {
-                    "Choose documents"
+                    stringResource(R.string.choose_documents)
                 } else {
-                    "Change selection ($selectedCount selected)"
+                    stringResource(R.string.change_selection_count, selectedCount)
                 },
                 leadingIcon = Icons.Rounded.UploadFile,
                 onClick = onChoose,
@@ -445,9 +475,9 @@ private fun VerificationSubmissionSection(
             selectionError?.let { FeedbackMessage(it, FeedbackType.ERROR) }
             CustomButton(
                 text = if (latest?.status == VerificationStatus.REJECTED) {
-                    "Resubmit for review"
+                    stringResource(R.string.resubmit_for_review)
                 } else {
-                    "Submit for review"
+                    stringResource(R.string.submit_for_review)
                 },
                 onClick = onSubmit,
                 enabled = enabled && !isSubmitting && selectedCount > 0,
@@ -467,7 +497,7 @@ private fun inspectVerificationDocument(
     var headerBytes = 0
     var sizeBytes = 0L
     val input = context.contentResolver.openInputStream(uri)
-        ?: throw IOException("The selected document could not be opened.")
+        ?: throw IOException(context.getString(R.string.document_could_not_be_opened))
     input.use { stream ->
         val buffer = ByteArray(8 * 1024)
         while (true) {
@@ -476,7 +506,7 @@ private fun inspectVerificationDocument(
             if (bytesRead == 0) continue
             sizeBytes += bytesRead
             if (sizeBytes > MAX_VERIFICATION_DOCUMENT_SIZE_BYTES) {
-                throw IllegalArgumentException("Each document must be no larger than 10 MB.")
+                throw IllegalArgumentException(context.getString(R.string.document_too_large))
             }
             val bytesToCopy = minOf(bytesRead, header.size - headerBytes)
             if (bytesToCopy > 0) {
@@ -486,10 +516,10 @@ private fun inspectVerificationDocument(
         }
     }
     if (sizeBytes == 0L) {
-        throw IllegalArgumentException("The selected document is empty.")
+        throw IllegalArgumentException(context.getString(R.string.document_empty))
     }
     val detectedContentType = detectVerificationDocumentContentType(header)
-        ?: throw IllegalArgumentException("Choose a PDF, JPEG, PNG, or WebP document.")
+        ?: throw IllegalArgumentException(context.getString(R.string.choose_supported_document))
     val normalizedDeclaredType = if (declaredContentType == "image/jpg") {
         "image/jpeg"
     } else {
@@ -499,7 +529,7 @@ private fun inspectVerificationDocument(
         normalizedDeclaredType != "application/octet-stream" &&
         normalizedDeclaredType != detectedContentType
     ) {
-        throw IllegalArgumentException("The selected file type does not match its document data.")
+        throw IllegalArgumentException(context.getString(R.string.document_type_mismatch))
     }
     return VerificationDocumentUpload(
         uri = uri,
@@ -522,5 +552,5 @@ private fun displayName(context: Context, uri: Uri): String {
         }
     }
     return uri.lastPathSegment?.substringAfterLast('/')?.takeIf(String::isNotBlank)
-        ?: "verification-document"
+        ?: context.getString(R.string.verification_document_fallback_name)
 }

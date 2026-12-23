@@ -60,11 +60,8 @@ import com.muyanet.app.data.model.VerificationStatus
 import com.muyanet.app.data.model.VerificationType
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.language.LanguageSelectorButton
-import com.muyanet.app.ui.language.AvailabilityStatus.localizedLabel
 import com.muyanet.app.ui.language.LocalAppLanguage
-import com.muyanet.app.ui.language.VerificationStatus.localizedLabel
-import com.muyanet.app.ui.language.VerificationType.localizedLabel
-import com.muyanet.app.ui.language.WorkingDay.localizedLabel
+import com.muyanet.app.ui.language.localizedLabel
 import com.muyanet.app.ui.components.BadgeTone
 import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomOutlinedButton

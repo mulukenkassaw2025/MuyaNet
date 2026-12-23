@@ -56,8 +56,7 @@ import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.badgeTone
-import com.muyanet.app.ui.language.AccountStatus.localizedLabel
-import com.muyanet.app.ui.language.UserRole.localizedLabel
+import com.muyanet.app.ui.language.localizedLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat

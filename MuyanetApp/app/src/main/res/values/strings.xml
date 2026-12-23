@@ -479,4 +479,24 @@
     <string name="document_could_not_be_opened">The selected document could not be opened.</string>
     <string name="document_empty">The selected document is empty.</string>
     <string name="document_too_large">Each document must be no larger than 10 MB.</string>
+    <string name="edit_professional_profile">Edit professional profile</string>
+    <string name="refresh_availability">Refresh availability</string>
+    <string name="loading_availability">Loading your availability…</string>
+    <string name="working_days">Working days</string>
+    <string name="could_not_load_availability">Could not load your availability.</string>
+    <string name="could_not_save_availability">Could not save your availability.</string>
+    <string name="could_not_load_portfolio">Could not load your portfolio.</string>
+    <string name="could_not_delete_image">Could not delete this image. Please try again.</string>
+    <string name="portfolio_image_deleted">Portfolio image deleted.</string>
+    <string name="refresh_portfolio">Refresh portfolio</string>
+    <string name="uploading_photo">Uploading photo…</string>
+    <string name="loading_portfolio">Loading portfolio…</string>
+    <string name="uploaded_photos">Uploaded photos</string>
+    <string name="could_not_load_technician_verification">Could not load verification status.</string>
+    <string name="verification_review_subtitle">Identity &amp; professional review</string>
+    <string name="refresh_verification_status">Refresh verification status</string>
+    <string name="corrected_documents_needed">Please submit corrected documents.</string>
+    <string name="choose_supported_document">Choose a PDF, JPEG, PNG, or WebP document.</string>
+    <string name="document_type_mismatch">The selected file type does not match its document data.</string>
+    <string name="verification_document_fallback_name">verification-document</string>
 </resources>
