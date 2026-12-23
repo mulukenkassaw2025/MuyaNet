@@ -59,7 +59,7 @@ fun CustomButton(
                     .semantics {
                         progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                     },
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 2.dp
             )
         } else {

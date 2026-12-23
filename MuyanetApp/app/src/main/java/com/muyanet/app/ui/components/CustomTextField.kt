@@ -18,11 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -37,18 +38,24 @@ fun CustomTextField(
     supportingText: String? = null,
     isError: Boolean = false,
     enabled: Boolean = true,
+    readOnly: Boolean = false,
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 6,
     leadingIcon: ImageVector? = null,
     trailingContent: (@Composable () -> Unit)? = null,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardOptions: KeyboardOptions? = null,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     isPasswordField: Boolean = false,
     shape: Shape = RoundedCornerShape(16.dp)
 ) {
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val resolvedKeyboardOptions = keyboardOptions ?: if (isPasswordField) {
+        KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+    } else {
+        KeyboardOptions.Default
+    }
 
     OutlinedTextField(
         value = value,
@@ -57,6 +64,7 @@ fun CustomTextField(
             .fillMaxWidth()
             .heightIn(min = 54.dp),
         enabled = enabled,
+        readOnly = readOnly,
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
         supportingText = supportingText?.let { { Text(it) } },
@@ -64,7 +72,7 @@ fun CustomTextField(
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
-        keyboardOptions = keyboardOptions,
+        keyboardOptions = resolvedKeyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = if (isPasswordField && !passwordVisible) {
             PasswordVisualTransformation()

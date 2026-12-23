@@ -21,7 +21,7 @@ private val LightColorScheme = lightColorScheme(
     error = StatusError,
     onError = Color.White,
     errorContainer = StatusErrorContainer,
-    onErrorContainer = Color(0xFF410002),
+    onErrorContainer = StatusOnErrorContainer,
     background = LightBackground,
     onBackground = LightOnBackground,
     surface = LightSurface,
@@ -30,9 +30,9 @@ private val LightColorScheme = lightColorScheme(
     onSurfaceVariant = LightOnSurfaceVariant,
     outline = LightOutline,
     outlineVariant = LightOutlineVariant,
-    inverseSurface = Color(0xFF1E293B),
-    inverseOnSurface = Color(0xFFF1F5F9),
-    inversePrimary = Color(0xFFFF8A75)
+    inverseSurface = LightInverseSurface,
+    inverseOnSurface = LightInverseOnSurface,
+    inversePrimary = BrandPrimaryLight
 )
 
 @Composable
