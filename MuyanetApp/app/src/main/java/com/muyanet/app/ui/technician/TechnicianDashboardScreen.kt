@@ -57,6 +57,8 @@ import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.VerificationStatus
 import com.muyanet.app.data.model.VerificationType
 import com.muyanet.app.data.repository.TechnicianRepository
+import com.muyanet.app.ui.language.LanguageSelectorButton
+import com.muyanet.app.ui.language.LocalAppLanguage
 import com.muyanet.app.ui.components.BadgeTone
 import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomOutlinedButton
@@ -154,27 +156,34 @@ fun TechnicianDashboardScreen(
                     size = 44.dp
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    val firstName = user.displayName.trim().split(Regex("\\s+")).firstOrNull()
+                        ?.takeIf(String::isNotBlank) ?: "there"
                     Text(
-                        text = "Hi, ${user.displayName.split(" ").firstOrNull() ?: user.displayName}",
+                        text = "Hi, $firstName",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "Technician",
                         style = MaterialTheme.typography.bodySmall,
-                        color = com.muyanet.app.ui.theme.BrandPrimary,
+                        color = BrandPrimary,
                         fontWeight = FontWeight.Medium
                     )
                 }
             }
-            IconButton(
-                onClick = { scope.launch { reloadDashboard() } },
-                enabled = !isLoading
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh dashboard"
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                LanguageSelectorButton(
+                    currentLanguage = LocalAppLanguage.current
                 )
+                IconButton(
+                    onClick = { scope.launch { reloadDashboard() } },
+                    enabled = !isLoading
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh dashboard"
+                    )
+                }
             }
         }
 
@@ -414,7 +423,7 @@ private fun DashboardDetails(
         InfoRow(
             icon = Icons.Rounded.LocationOn,
             label = "Service area",
-            value = profile?.serviceArea?.let { "${it.city}, ${it.kebele}" } ?: "Not provided"
+            value = profile?.serviceArea?.let { "${it.city}, ${it.address}" } ?: "Not provided"
         )
         InfoRow(
             icon = Icons.Rounded.Phone,
@@ -422,7 +431,7 @@ private fun DashboardDetails(
             value = profile?.phoneNumber ?: user.phoneNumber ?: "Not provided"
         )
 
-        if (selectedServices.isNotEmpty() || !profile?.skills.isNullOrEmpty()) {
+        if (selectedServices.isNotEmpty()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -437,19 +446,6 @@ private fun DashboardDetails(
                             text = service,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-                profile?.skills.orEmpty().forEach { skill ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = skill,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -643,7 +639,8 @@ private fun QuickActionCard(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
     }
