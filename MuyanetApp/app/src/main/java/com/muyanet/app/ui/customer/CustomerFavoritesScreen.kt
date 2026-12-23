@@ -36,8 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianFeedback
@@ -80,7 +82,7 @@ fun CustomerFavoritesScreen(
     var searchQuery by rememberSaveable(user.uid) { mutableStateOf("") }
     var availabilityFilterName by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
     var cityFilter by rememberSaveable(user.uid) { mutableStateOf("") }
-    var kebeleFilter by rememberSaveable(user.uid) { mutableStateOf("") }
+    var addressFilter by rememberSaveable(user.uid) { mutableStateOf("") }
     var showFilterSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -126,23 +128,23 @@ fun CustomerFavoritesScreen(
 
     val categoriesById = remember(categories) { categories.associateBy(ServiceCategory::id) }
     val hasActiveFilters = searchQuery.isNotEmpty() || cityFilter.isNotBlank() ||
-        kebeleFilter.isNotBlank() || availabilityFilter != null
+        addressFilter.isNotBlank() || availabilityFilter != null
     val clearFilters: () -> Unit = {
         searchQuery = ""
         cityFilter = ""
-        kebeleFilter = ""
+        addressFilter = ""
         availabilityFilterName = null
     }
 
-    val visibleProfiles = remember(profiles, categoriesById, searchQuery, cityFilter, kebeleFilter, availabilityFilter) {
+    val visibleProfiles = remember(profiles, categoriesById, searchQuery, cityFilter, addressFilter, availabilityFilter) {
         filterTechnicianProfiles(
-            profiles, categoriesById, availabilityFilter, null, searchQuery, cityFilter, kebeleFilter
+            profiles, categoriesById, availabilityFilter, null, searchQuery, cityFilter, addressFilter
         )
     }
 
     val unavailableUids = favoriteTechnicianUids - profiles.map(TechnicianProfile::uid).toSet()
 
-    Column(modifier = modifier.fillMaxSize().statusBarsPadding()) {
+    Column(modifier = modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp)) {
         // Top bar
         Row(
             modifier = Modifier
@@ -153,13 +155,13 @@ fun CustomerFavoritesScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Favorites",
+                    text = stringResource(R.string.favorites),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = BrandPrimary
                 )
                 Text(
-                    text = "Explore your favorite\nTechnicians",
+                    text = stringResource(R.string.explore_favorite_technicians),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Normal
                 )

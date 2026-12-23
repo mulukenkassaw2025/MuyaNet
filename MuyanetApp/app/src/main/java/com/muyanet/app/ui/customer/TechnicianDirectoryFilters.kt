@@ -11,11 +11,11 @@ internal fun filterTechnicianProfiles(
     categoryId: String?,
     searchQuery: String,
     cityFilter: String,
-    kebeleFilter: String
+    addressFilter: String
 ): List<TechnicianProfile> {
     val query = searchQuery.trim()
     val city = cityFilter.trim()
-    val kebele = kebeleFilter.trim()
+    val address = addressFilter.trim()
 
     return profiles.filter { profile ->
         val matchesAvailability =
@@ -23,8 +23,8 @@ internal fun filterTechnicianProfiles(
         val matchesCategory = categoryId == null || categoryId in profile.serviceCategoryIds
         val matchesCity = city.isEmpty() ||
             profile.serviceArea?.city.orEmpty().contains(city, ignoreCase = true)
-        val matchesKebele = kebele.isEmpty() ||
-            profile.serviceArea?.kebele.orEmpty().contains(kebele, ignoreCase = true)
+        val matchesAddress = address.isEmpty() ||
+            profile.serviceArea?.address.orEmpty().contains(address, ignoreCase = true)
         val searchableText = buildString {
             append(profile.displayName.orEmpty())
             append(' ')
@@ -32,20 +32,16 @@ internal fun filterTechnicianProfiles(
             append(' ')
             append(profile.serviceArea?.city.orEmpty())
             append(' ')
-            append(profile.serviceArea?.kebele.orEmpty())
+            append(profile.serviceArea?.address.orEmpty())
             profile.serviceCategoryIds.forEach { id ->
                 categoriesById[id]?.name?.let { name ->
                     append(' ')
                     append(name)
                 }
             }
-            profile.skills.forEach { skill ->
-                append(' ')
-                append(skill)
-            }
         }
 
-        matchesAvailability && matchesCategory && matchesCity && matchesKebele &&
+        matchesAvailability && matchesCategory && matchesCity && matchesAddress &&
             (query.isEmpty() || searchableText.contains(query, ignoreCase = true))
     }
 }
