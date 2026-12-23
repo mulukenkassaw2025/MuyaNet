@@ -4,6 +4,7 @@ enum class NotificationType {
     ACCOUNT_APPROVAL,
     VERIFICATION_UPDATE,
     REVIEW_MODERATION,
+    CUSTOMER_REVIEW,
     ADMIN_ALERT,
     GENERAL
 }

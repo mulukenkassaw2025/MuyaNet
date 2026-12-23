@@ -59,12 +59,14 @@ fun NotificationScreen(
     var notifications by remember(user.uid) { mutableStateOf<List<AppNotification>>(emptyList()) }
     var isLoading by remember(user.uid) { mutableStateOf(true) }
     var loadError by remember(user.uid) { mutableStateOf<String?>(null) }
+    var actionError by remember(user.uid) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val couldNotLoadNotifications = stringResource(R.string.could_not_load_notifications)
 
     suspend fun loadNotifications() {
         isLoading = true
         loadError = null
+        actionError = null
         try {
             notifications = repository.loadNotifications(user)
         } catch (error: CancellationException) {
@@ -110,6 +112,15 @@ fun NotificationScreen(
             }
         }
 
+        actionError?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            )
+        }
+
         when {
             isLoading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -145,9 +156,20 @@ fun NotificationScreen(
                             onClick = {
                                 if (!notification.isRead) {
                                     scope.launch {
-                                        repository.markNotificationAsRead(user, notification.notificationId)
-                                        notifications = notifications.map {
-                                            if (it.notificationId == notification.notificationId) it.copy(isRead = true) else it
+                                        try {
+                                            repository.markNotificationAsRead(user, notification.notificationId)
+                                            notifications = notifications.map {
+                                                if (it.notificationId == notification.notificationId) {
+                                                    it.copy(isRead = true)
+                                                } else {
+                                                    it
+                                                }
+                                            }
+                                            actionError = null
+                                        } catch (error: CancellationException) {
+                                            throw error
+                                        } catch (error: Exception) {
+                                            actionError = error.message ?: couldNotLoadNotifications
                                         }
                                     }
                                 }
@@ -188,7 +210,9 @@ private fun NotificationCard(
                 color = when (notification.type) {
                     NotificationType.ACCOUNT_APPROVAL -> MaterialTheme.colorScheme.primaryContainer
                     NotificationType.VERIFICATION_UPDATE -> MaterialTheme.colorScheme.secondaryContainer
-                    NotificationType.REVIEW_MODERATION -> MaterialTheme.colorScheme.tertiaryContainer
+                    NotificationType.REVIEW_MODERATION,
+                    NotificationType.CUSTOMER_REVIEW -> MaterialTheme.colorScheme.tertiaryContainer
+                    NotificationType.ADMIN_ALERT -> MaterialTheme.colorScheme.secondaryContainer
                     else -> MaterialTheme.colorScheme.surfaceVariant
                 },
                 modifier = Modifier.size(44.dp)

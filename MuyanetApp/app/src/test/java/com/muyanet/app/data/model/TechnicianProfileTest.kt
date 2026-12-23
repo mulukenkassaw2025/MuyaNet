@@ -28,7 +28,7 @@ class TechnicianProfileTest {
             serviceCategoryIds = listOf("plumbing"),
             skills = listOf("Pipe repair"),
             yearsExperience = 5,
-            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            serviceArea = ServiceArea(city = "Addis Ababa", address = "Bole"),
             phoneNumber = "+251 911 123 456"
         )
 
@@ -49,7 +49,7 @@ class TechnicianProfileTest {
             serviceCategoryIds = listOf("plumbing"),
             skills = listOf("Pipe repair"),
             yearsExperience = 5,
-            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            serviceArea = ServiceArea(city = "Addis Ababa", address = "Bole"),
             phoneNumber = "+251 911 123 456"
         )
 

@@ -20,12 +20,12 @@ class TechnicianDirectoryFiltersTest {
             displayName = "Abel",
             serviceCategoryIds = listOf(plumbing.id),
             skills = listOf("Pipe repair"),
-            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            serviceArea = ServiceArea(city = "Addis Ababa", address = "Bole"),
             availabilityStatus = AvailabilityStatus.AVAILABLE
         )
         val wrongLocation = match.copy(
             uid = "wrong-location",
-            serviceArea = ServiceArea(city = "Adama", kebele = "Bole")
+            serviceArea = ServiceArea(city = "Adama", address = "Bole")
         )
         val wrongAvailability = match.copy(
             uid = "busy",
@@ -39,7 +39,7 @@ class TechnicianDirectoryFiltersTest {
             categoryId = plumbing.id,
             searchQuery = "  pipe  ",
             cityFilter = "addis",
-            kebeleFilter = "bole"
+            addressFilter = "bole"
         )
 
         assertEquals(listOf("match"), result.map(TechnicianProfile::uid))

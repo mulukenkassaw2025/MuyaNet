@@ -120,7 +120,7 @@ object UserFirestoreMapper {
         "skills" to profile.skills,
         "yearsExperience" to profile.yearsExperience,
         "serviceArea" to profile.serviceArea?.let {
-            mapOf("city" to it.city, "address" to it.address, "kebele" to it.address)
+            mapOf("city" to it.city, "kebele" to it.address)
         },
         "phoneNumber" to profile.phoneNumber,
         "telegramUsername" to profile.telegramUsername,

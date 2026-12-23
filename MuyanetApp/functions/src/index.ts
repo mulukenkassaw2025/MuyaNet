@@ -1,6 +1,7 @@
 import { v2 as cloudinary } from "cloudinary";
 import * as admin from "firebase-admin";
 import { FieldPath, Timestamp, type QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { createHash } from "node:crypto";
 import { defineSecret } from "firebase-functions/params";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
@@ -41,6 +42,13 @@ const REQUIRED_TECHNICIAN_VERIFICATIONS: readonly VerificationType[] = [
   "IDENTITY",
   "PROFESSIONAL",
 ];
+
+type NotificationType =
+  | "ACCOUNT_APPROVAL"
+  | "VERIFICATION_UPDATE"
+  | "REVIEW_MODERATION"
+  | "CUSTOMER_REVIEW"
+  | "ADMIN_ALERT";
 
 interface AuthenticatedCaller {
   uid: string;
@@ -89,6 +97,56 @@ function hasCompleteTechnicianProfile(
     && ["AVAILABLE", "BUSY", "OFF_DUTY"].includes(availabilityStatus)
     && Array.isArray(workingHours)
     && (availabilityStatus === "OFF_DUTY" || workingHours.length > 0);
+}
+
+function isAlreadyExistsError(error: unknown): boolean {
+  return typeof error === "object"
+    && error !== null
+    && "code" in error
+    && (error.code === 6 || error.code === "already-exists");
+}
+
+async function createNotification(
+  recipientUid: string,
+  eventId: string,
+  title: string,
+  message: string,
+  type: NotificationType,
+): Promise<void> {
+  const notificationId = createHash("sha256")
+    .update(`${eventId}:${recipientUid}`)
+    .digest("hex");
+  const reference = admin.firestore().collection("notifications").doc(notificationId);
+  try {
+    await reference.create({
+      notificationId,
+      recipientUid,
+      title,
+      message,
+      type,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      isRead: false,
+    });
+  } catch (error) {
+    if (!isAlreadyExistsError(error)) {
+      throw error;
+    }
+  }
+}
+
+async function notifyActiveAdmins(
+  eventId: string,
+  title: string,
+  message: string,
+): Promise<void> {
+  const admins = await admin.firestore()
+    .collection("users")
+    .where("role", "==", "ADMIN")
+    .where("accountStatus", "==", "ACTIVE")
+    .get();
+  await Promise.all(admins.docs.map((document) =>
+    createNotification(document.id, eventId, title, message, "ADMIN_ALERT"),
+  ));
 }
 
 async function synchronizeTechnicianDiscoverability(uid: string): Promise<void> {
@@ -165,6 +223,156 @@ export const syncDirectoryEligibilityFromVerification = onDocumentWritten(
     const uid = verification?.technicianUid;
     if (typeof uid === "string" && uid.length > 0) {
       await synchronizeTechnicianDiscoverability(uid);
+    }
+  },
+);
+
+export const notifyUsersAboutRegistrationAndStatus = onDocumentWritten(
+  { document: "users/{uid}", retry: true },
+  async (event) => {
+    const before = event.data?.before;
+    const after = event.data?.after;
+    if (!after?.exists) {
+      return;
+    }
+
+    const user = after.data();
+    if (!user) {
+      return;
+    }
+    const displayName = typeof user.displayName === "string" && user.displayName.trim()
+      ? user.displayName.trim()
+      : "A user";
+    if (!before?.exists) {
+      if (user.role === "CUSTOMER" || user.role === "TECHNICIAN") {
+        const roleLabel = user.role === "CUSTOMER" ? "customer" : "technician";
+        await notifyActiveAdmins(
+          event.id,
+          `New ${roleLabel} registration`,
+          `${displayName} registered as a ${roleLabel}.`,
+        );
+      }
+      return;
+    }
+
+    const previousStatus = before.get("accountStatus");
+    const newStatus = user.accountStatus;
+    if (previousStatus === newStatus ||
+      (user.role !== "CUSTOMER" && user.role !== "TECHNICIAN")
+    ) {
+      return;
+    }
+
+    const approved = newStatus === "ACTIVE";
+    await createNotification(
+      event.params.uid,
+      event.id,
+      approved ? "Account Approved" : "Account Status Updated",
+      approved
+        ? "Your account has been approved and is now active."
+        : `An administrator changed your account status to ${String(newStatus).toLowerCase()}.`,
+      "ACCOUNT_APPROVAL",
+    );
+  },
+);
+
+export const notifyUsersAboutVerificationChanges = onDocumentWritten(
+  { document: "verificationRequests/{requestId}", retry: true },
+  async (event) => {
+    const before = event.data?.before;
+    const after = event.data?.after;
+    if (!after?.exists) {
+      return;
+    }
+    const request = after.data();
+    if (!request) {
+      return;
+    }
+    if (!before?.exists && request.status === "PENDING") {
+      const verificationType = typeof request.verificationType === "string"
+        ? request.verificationType.toLowerCase()
+        : "technician";
+      await notifyActiveAdmins(
+        event.id,
+        "New Verification Request",
+        `A technician submitted a ${verificationType} verification request.`,
+      );
+      return;
+    }
+
+    const previousStatus = before?.get("status");
+    if (previousStatus !== "PENDING" ||
+      (request.status !== "APPROVED" && request.status !== "REJECTED") ||
+      typeof request.technicianUid !== "string"
+    ) {
+      return;
+    }
+    const approved = request.status === "APPROVED";
+    const rejectionReason = typeof request.rejectionReason === "string"
+      ? request.rejectionReason
+      : "None provided";
+    await createNotification(
+      request.technicianUid,
+      event.id,
+      approved ? "Verification Approved" : "Verification Rejected",
+      approved
+        ? "Your verification submission has been approved."
+        : `Your verification submission was rejected. Reason: ${rejectionReason}`,
+      "VERIFICATION_UPDATE",
+    );
+  },
+);
+
+export const notifyUsersAboutCustomerReviews = onDocumentWritten(
+  { document: "reviews/{reviewId}", retry: true },
+  async (event) => {
+    const before = event.data?.before;
+    const after = event.data?.after;
+    if (!after?.exists) {
+      return;
+    }
+    const review = after.data();
+    if (!review) {
+      return;
+    }
+    const previousStatus = before?.get("moderationStatus");
+    if (review.moderationStatus === "PENDING" &&
+      (!before?.exists || previousStatus !== "PENDING")
+    ) {
+      await notifyActiveAdmins(
+        event.id,
+        "New Customer Review",
+        "A customer submitted a review for a technician.",
+      );
+      return;
+    }
+
+    if (!before?.exists ||
+      previousStatus !== "PENDING" ||
+      (review.moderationStatus !== "APPROVED" && review.moderationStatus !== "REJECTED") ||
+      typeof review.technicianUid !== "string"
+    ) {
+      return;
+    }
+    if (review.moderationStatus === "APPROVED") {
+      const rating = typeof review.rating === "number" ? review.rating : null;
+      await createNotification(
+        review.technicianUid,
+        event.id,
+        "New Customer Review",
+        rating === null
+          ? "A customer review has been approved and published to your profile."
+          : `A customer review (${rating}/5) has been approved and published to your profile.`,
+        "CUSTOMER_REVIEW",
+      );
+    } else {
+      await createNotification(
+        review.technicianUid,
+        event.id,
+        "Review Rejected",
+        "A customer review on your profile was rejected by an administrator.",
+        "REVIEW_MODERATION",
+      );
     }
   },
 );

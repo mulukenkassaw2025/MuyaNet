@@ -221,13 +221,11 @@ service cloud.firestore {
           && data.displayName is string
           && data.displayName.size() > 0
           && (data.photoUrl == null || data.photoUrl is string)
-          && data.biography is string
-          && data.biography.size() > 0
+          && (data.biography == null || data.biography is string)
           && data.serviceCategoryIds is list
           && data.serviceCategoryIds.size() > 0
           && data.serviceCategoryIds.size() <= 20
           && data.skills is list
-          && data.skills.size() > 0
           && data.skills.size() <= 20
           && data.serviceArea is map
           && data.serviceArea.keys().hasOnly(['city', 'kebele'])
@@ -502,6 +500,17 @@ service cloud.firestore {
           'categoryName', 'description', 'iconName', 'status', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get, list: if signedIn()
+        && resource.data.recipientUid == request.auth.uid;
+      allow create, delete: if false;
+      allow update: if signedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.recipientUid == resource.data.recipientUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead is bool;
     }
 
     match /{document=**} {

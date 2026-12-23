@@ -56,7 +56,7 @@ class UserFirestoreMapperTest {
             serviceCategoryIds = listOf("plumbing", "electrical"),
             skills = listOf("Pipe repair", "Wiring"),
             yearsExperience = 8,
-            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            serviceArea = ServiceArea(city = "Addis Ababa", address = "Bole"),
             phoneNumber = "+251 911 123 456",
             telegramUsername = "technician_name",
             availabilityStatus = AvailabilityStatus.BUSY,
@@ -78,6 +78,27 @@ class UserFirestoreMapperTest {
                 UserFirestoreMapper.toFirestoreMap(technician)
             )
         )
+    }
+
+    @Test
+    fun technicianProfileMapMatchesFirestoreServiceAreaShapeWithOptionalFields() {
+        val technician = TechnicianProfile(
+            uid = "technician-123",
+            displayName = "Technician One",
+            serviceCategoryIds = listOf("plumbing"),
+            skills = emptyList(),
+            yearsExperience = 3,
+            serviceArea = ServiceArea(city = "Addis Ababa", address = "Bole"),
+            phoneNumber = "+251 911 123 456"
+        )
+
+        val firestoreMap = UserFirestoreMapper.toFirestoreMap(technician)
+        val serviceArea = firestoreMap["serviceArea"] as Map<*, *>
+
+        assertEquals(setOf("city", "kebele"), serviceArea.keys)
+        assertEquals("Bole", serviceArea["kebele"])
+        assertEquals(emptyList<String>(), firestoreMap["skills"])
+        assertNull(firestoreMap["biography"])
     }
 
     @Test
@@ -364,7 +385,7 @@ class UserFirestoreMapperTest {
             serviceCategoryIds = listOf("plumbing"),
             skills = listOf("Pipe repair"),
             yearsExperience = 0,
-            serviceArea = ServiceArea(city = "Addis Ababa", kebele = "Bole"),
+            serviceArea = ServiceArea(city = "Addis Ababa", address = "Bole"),
             phoneNumber = "+251 911 123 456"
         )
         assertTrue(complete.isComplete)
@@ -372,10 +393,9 @@ class UserFirestoreMapperTest {
         assertTrue(
             !complete.copy(serviceCategoryIds = emptyList()).isComplete
         )
-        assertTrue(!complete.copy(skills = emptyList()).isComplete)
-        assertTrue(!complete.copy(skills = listOf(" ")).isComplete)
+        assertTrue(complete.copy(skills = emptyList()).isComplete)
         assertTrue(!complete.copy(yearsExperience = null).isComplete)
-        assertTrue(!complete.copy(biography = " ").isComplete)
+        assertTrue(complete.copy(biography = " ").isComplete)
         assertTrue(!complete.copy(phoneNumber = null).isComplete)
         assertTrue(!complete.copy(phoneNumber = "not a phone").isComplete)
         assertTrue(!complete.copy(telegramUsername = "@bad").isComplete)
