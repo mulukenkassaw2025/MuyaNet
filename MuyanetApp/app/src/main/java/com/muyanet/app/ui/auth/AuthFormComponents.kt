@@ -21,9 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.ui.theme.BrandPrimary
 import com.muyanet.app.ui.theme.BrandPrimaryDeep
@@ -43,7 +45,7 @@ internal fun AuthBrandMark(modifier: Modifier = Modifier) {
     ) {
         Icon(
             imageVector = Icons.Rounded.Handyman,
-            contentDescription = "MuyaNet",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(32.dp)
         )
@@ -98,8 +100,7 @@ internal fun AuthHeader(
 internal fun AuthModeNavigation(
     mode: AuthMode,
     isLoading: Boolean,
-    onNavigate: (AuthMode, UserRole?) -> Unit,
-    onBack: () -> Unit
+    onNavigate: (AuthMode, UserRole?) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -108,12 +109,12 @@ internal fun AuthModeNavigation(
     ) {
         when (mode) {
             AuthMode.SIGN_IN -> {
-                AuthTextAction("Forgot password?", isLoading) {
+                AuthTextAction(stringResource(R.string.forgot_password), isLoading) {
                     onNavigate(AuthMode.PASSWORD_RESET, null)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "New to MuyaNet?",
+                        stringResource(R.string.new_to_muyanet),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -121,17 +122,17 @@ internal fun AuthModeNavigation(
                         onClick = { onNavigate(AuthMode.REGISTER, UserRole.CUSTOMER) },
                         enabled = !isLoading
                     ) {
-                        Text("Create customer account")
+                        Text(stringResource(R.string.create_customer_account))
                     }
                 }
-                AuthTextAction("Register as a technician", isLoading) {
+                AuthTextAction(stringResource(R.string.register_as_technician_action), isLoading) {
                     onNavigate(AuthMode.REGISTER, UserRole.TECHNICIAN)
                 }
             }
             AuthMode.REGISTER -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Already have an account?",
+                        stringResource(R.string.already_have_account),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -139,17 +140,16 @@ internal fun AuthModeNavigation(
                         onClick = { onNavigate(AuthMode.SIGN_IN, null) },
                         enabled = !isLoading
                     ) {
-                        Text("Sign in")
+                        Text(stringResource(R.string.sign_in))
                     }
                 }
             }
             AuthMode.PASSWORD_RESET -> {
-                AuthTextAction("Back to sign in", isLoading) {
+                AuthTextAction(stringResource(R.string.back_to_sign_in), isLoading) {
                     onNavigate(AuthMode.SIGN_IN, null)
                 }
             }
         }
-        AuthTextAction("Back to welcome", isLoading, onBack)
     }
 }
 
