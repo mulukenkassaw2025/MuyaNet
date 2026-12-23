@@ -90,7 +90,7 @@ fun TechnicianDirectoryScreen(
     var hasMore by remember(user.uid) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(user.uid) { mutableStateOf("") }
     var cityFilter by rememberSaveable(user.uid) { mutableStateOf("") }
-    var kebeleFilter by rememberSaveable(user.uid) { mutableStateOf("") }
+    var addressFilter by rememberSaveable(user.uid) { mutableStateOf("") }
     var availabilityFilterName by rememberSaveable(user.uid) { mutableStateOf<String?>(null) }
     var selectedCategoryId by rememberSaveable(user.uid, initialCategoryId) {
         mutableStateOf(initialCategoryId)
@@ -161,21 +161,21 @@ fun TechnicianDirectoryScreen(
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
     val visibleProfiles = remember(
         profiles, categoriesById, availabilityFilter,
-        selectedCategoryId, searchQuery, cityFilter, kebeleFilter
+        selectedCategoryId, searchQuery, cityFilter, addressFilter
     ) {
         filterTechnicianProfiles(
             profiles, categoriesById, availabilityFilter,
-            selectedCategoryId, searchQuery, cityFilter, kebeleFilter
+            selectedCategoryId, searchQuery, cityFilter, addressFilter
         )
     }
 
     val hasActiveFilters = searchQuery.isNotEmpty() || cityFilter.isNotBlank() ||
-        kebeleFilter.isNotBlank() || availabilityFilter != null || selectedCategoryId != null
+        addressFilter.isNotBlank() || availabilityFilter != null || selectedCategoryId != null
 
     val clearFilters: () -> Unit = {
         searchQuery = ""
         cityFilter = ""
-        kebeleFilter = ""
+        addressFilter = ""
         availabilityFilterName = null
         selectedCategoryId = null
     }
@@ -337,8 +337,8 @@ fun TechnicianDirectoryScreen(
                             singleLine = true
                         )
                         OutlinedTextField(
-                            value = kebeleFilter,
-                            onValueChange = { kebeleFilter = it },
+                            value = addressFilter,
+                            onValueChange = { addressFilter = it },
                             modifier = Modifier.weight(1f),
                             placeholder = {
                                 Text(

@@ -37,9 +37,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -54,6 +56,8 @@ import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.badgeTone
+import com.muyanet.app.ui.language.AccountStatus.localizedLabel
+import com.muyanet.app.ui.language.UserRole.localizedLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat

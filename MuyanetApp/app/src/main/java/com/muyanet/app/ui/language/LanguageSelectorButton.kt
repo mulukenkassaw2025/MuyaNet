@@ -23,8 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.ui.theme.BrandPrimary
 
 @Composable
@@ -48,7 +50,7 @@ fun LanguageSelectorButton(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Language,
-                contentDescription = "Change language",
+                contentDescription = stringResource(R.string.change_language),
                 tint = BrandPrimary,
                 modifier = Modifier.size(16.dp)
             )
@@ -79,8 +81,10 @@ fun LanguageSelectorButton(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = when (language) {
-                                    AppLanguage.ENGLISH -> "English"
-                                    AppLanguage.AMHARIC -> "አማርኛ"
+                                    AppLanguage.ENGLISH ->
+                                        stringResource(R.string.language_english)
+                                    AppLanguage.AMHARIC ->
+                                        stringResource(R.string.language_amharic)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (language == currentLanguage) FontWeight.Bold

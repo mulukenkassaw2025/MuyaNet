@@ -275,8 +275,8 @@ fun CustomerFavoritesScreen(
                             singleLine = true
                         )
                         OutlinedTextField(
-                            value = kebeleFilter,
-                            onValueChange = { kebeleFilter = it },
+                            value = addressFilter,
+                            onValueChange = { addressFilter = it },
                             modifier = Modifier.weight(1f),
                             placeholder = {
                                 Text("Address", color = MaterialTheme.colorScheme.onSurfaceVariant)

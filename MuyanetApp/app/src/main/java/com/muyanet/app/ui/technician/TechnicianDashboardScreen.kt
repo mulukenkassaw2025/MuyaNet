@@ -46,8 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianFeedback
@@ -58,7 +60,11 @@ import com.muyanet.app.data.model.VerificationStatus
 import com.muyanet.app.data.model.VerificationType
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.language.LanguageSelectorButton
+import com.muyanet.app.ui.language.AvailabilityStatus.localizedLabel
 import com.muyanet.app.ui.language.LocalAppLanguage
+import com.muyanet.app.ui.language.VerificationStatus.localizedLabel
+import com.muyanet.app.ui.language.VerificationType.localizedLabel
+import com.muyanet.app.ui.language.WorkingDay.localizedLabel
 import com.muyanet.app.ui.components.BadgeTone
 import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomOutlinedButton
@@ -157,14 +163,14 @@ fun TechnicianDashboardScreen(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     val firstName = user.displayName.trim().split(Regex("\\s+")).firstOrNull()
-                        ?.takeIf(String::isNotBlank) ?: "there"
+                        ?.takeIf(String::isNotBlank) ?: user.displayName
                     Text(
-                        text = "Hi, $firstName",
+                        text = stringResource(R.string.greeting_name, firstName),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Technician",
+                        text = stringResource(R.string.technician_role),
                         style = MaterialTheme.typography.bodySmall,
                         color = BrandPrimary,
                         fontWeight = FontWeight.Medium
@@ -181,7 +187,7 @@ fun TechnicianDashboardScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh dashboard"
+                        contentDescription = stringResource(R.string.refresh_dashboard)
                     )
                 }
             }
@@ -203,14 +209,14 @@ fun TechnicianDashboardScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Your Dashboard",
+                    text = stringResource(R.string.technician_dashboard_title),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
             when {
-                isLoading -> LoadingIndicator(message = "Loading your dashboard…")
+                isLoading -> LoadingIndicator(message = stringResource(R.string.loading))
                 loadError != null -> ErrorStateView(
                     message = loadError!!,
                     onRetry = { scope.launch { reloadDashboard() } }
@@ -227,7 +233,7 @@ fun TechnicianDashboardScreen(
 
             if (!embeddedInBottomNav) {
                 CustomOutlinedButton(
-                    text = "Sign out",
+                    text = stringResource(R.string.sign_out),
                     onClick = { showSignOutDialog = true },
                     leadingIcon = Icons.AutoMirrored.Rounded.Logout,
                     isDestructive = true,
@@ -241,9 +247,9 @@ fun TechnicianDashboardScreen(
 
     if (showSignOutDialog) {
         ConfirmationDialog(
-            title = "Sign out of MuyaNet?",
-            message = "You can sign back in anytime using your email and password.",
-            confirmText = "Sign out",
+            title = stringResource(R.string.sign_out_confirmation),
+            message = stringResource(R.string.sign_out_message),
+            confirmText = stringResource(R.string.sign_out),
             isDestructive = true,
             icon = Icons.AutoMirrored.Rounded.Logout,
             onConfirm = {
@@ -313,7 +319,7 @@ private fun DashboardDetails(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Profile completion",
+                    text = stringResource(R.string.profile_completion),
                     style = MaterialTheme.typography.labelLarge
                 )
                 Text(
@@ -335,9 +341,9 @@ private fun DashboardDetails(
             )
             Text(
                 text = if (completion == 100) {
-                    "Your profile is visible to customers in the MuyaNet directory."
+                    stringResource(R.string.profile_visible_to_customers)
                 } else {
-                    "Complete all sections to appear in the customer technician directory."
+                    stringResource(R.string.complete_profile_to_appear)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -345,7 +351,11 @@ private fun DashboardDetails(
         }
 
         CustomTonalButton(
-            text = if (completion == 100) "Edit professional profile" else "Complete profile",
+            text = if (completion == 100) {
+                stringResource(R.string.edit_professional_profile)
+            } else {
+                stringResource(R.string.complete_profile)
+            },
             onClick = onEditProfile,
             leadingIcon = Icons.Rounded.Edit,
             fullWidth = true
@@ -358,7 +368,11 @@ private fun DashboardDetails(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         StatTile(
-            label = if (dashboard.feedback.reviewCount == 1) "1 review" else "${dashboard.feedback.reviewCount} reviews",
+            label = if (dashboard.feedback.reviewCount == 1) {
+                stringResource(R.string.one_review)
+            } else {
+                stringResource(R.string.reviews_count, dashboard.feedback.reviewCount)
+            },
             value = if (dashboard.feedback.reviewCount == 0) {
                 "—"
             } else {
@@ -369,7 +383,7 @@ private fun DashboardDetails(
             modifier = Modifier.weight(1f)
         )
         StatTile(
-            label = "Verified checks",
+            label = stringResource(R.string.verified_checks),
             value = "$approvedVerifications / ${VerificationType.values().size}",
             icon = Icons.Rounded.VerifiedUser,
             accentColor = StatusSuccess,
@@ -379,8 +393,8 @@ private fun DashboardDetails(
 
     // Quick Actions
     SectionHeader(
-        title = "Quick actions",
-        subtitle = "Manage your schedule, work gallery, and verification"
+        title = stringResource(R.string.quick_actions),
+        subtitle = stringResource(R.string.quick_actions_subtitle)
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -388,19 +402,19 @@ private fun DashboardDetails(
     ) {
         QuickActionCard(
             icon = Icons.Rounded.Schedule,
-            label = "Availability",
+            label = stringResource(R.string.availability_title),
             onClick = onManageAvailability,
             modifier = Modifier.weight(1f)
         )
         QuickActionCard(
             icon = Icons.Rounded.PhotoLibrary,
-            label = "Portfolio",
+            label = stringResource(R.string.portfolio),
             onClick = onManagePortfolio,
             modifier = Modifier.weight(1f)
         )
         QuickActionCard(
             icon = Icons.Rounded.VerifiedUser,
-            label = "Verification",
+            label = stringResource(R.string.verification),
             onClick = onManageVerification,
             modifier = Modifier.weight(1f)
         )
@@ -408,27 +422,30 @@ private fun DashboardDetails(
 
     // Professional Profile Summary
     SectionHeader(
-        title = "Professional summary",
-        actionText = "Edit",
+        title = stringResource(R.string.professional_summary),
+        actionText = stringResource(R.string.edit),
         onActionClick = onEditProfile
     )
     MuyaNetCard {
         InfoRow(
             icon = Icons.Rounded.WorkHistory,
-            label = "Experience",
+            label = stringResource(R.string.experience_label),
             value = profile?.yearsExperience?.let {
-                if (it == 1) "1 year" else "$it years"
-            } ?: "Not provided"
+                if (it == 1) stringResource(R.string.one_year)
+                else stringResource(R.string.years_count, it)
+            } ?: stringResource(R.string.not_provided)
         )
         InfoRow(
             icon = Icons.Rounded.LocationOn,
-            label = "Service area",
-            value = profile?.serviceArea?.let { "${it.city}, ${it.address}" } ?: "Not provided"
+            label = stringResource(R.string.service_area),
+            value = profile?.serviceArea?.let { "${it.city}, ${it.address}" }
+                ?: stringResource(R.string.not_provided)
         )
         InfoRow(
             icon = Icons.Rounded.Phone,
-            label = "Public phone",
-            value = profile?.phoneNumber ?: user.phoneNumber ?: "Not provided"
+            label = stringResource(R.string.public_phone),
+            value = profile?.phoneNumber ?: user.phoneNumber
+                ?: stringResource(R.string.not_provided)
         )
 
         if (selectedServices.isNotEmpty()) {
@@ -464,8 +481,8 @@ private fun DashboardDetails(
 
     // Working Hours
     SectionHeader(
-        title = "Availability & hours",
-        actionText = "Manage",
+        title = stringResource(R.string.availability_and_hours),
+        actionText = stringResource(R.string.manage),
         onActionClick = onManageAvailability
     )
     MuyaNetCard {
@@ -475,18 +492,18 @@ private fun DashboardDetails(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Current status",
+                text = stringResource(R.string.current_status),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             StatusBadge(
-                text = availability.displayName,
+                text = availability.localizedLabel(),
                 tone = availability.badgeTone()
             )
         }
         if (profile?.workingHours.isNullOrEmpty()) {
             Text(
-                text = "No working hours listed yet.",
+                text = stringResource(R.string.no_working_hours),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -498,8 +515,7 @@ private fun DashboardDetails(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = schedule.dayOfWeek.name.lowercase()
-                            .replaceFirstChar { it.uppercase() },
+                        text = schedule.dayOfWeek.localizedLabel(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -515,8 +531,8 @@ private fun DashboardDetails(
 
     // Verification Status
     SectionHeader(
-        title = "Verification status",
-        actionText = "Documents",
+        title = stringResource(R.string.verification_status),
+        actionText = stringResource(R.string.submitted_documents),
         onActionClick = onManageVerification
     )
     MuyaNetCard {
@@ -530,19 +546,20 @@ private fun DashboardDetails(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = type.displayName,
+                        text = type.localizedLabel(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     StatusBadge(
-                        text = latestRequest?.status?.displayName ?: "Not submitted",
+                        text = latestRequest?.status?.localizedLabel()
+                            ?: stringResource(R.string.not_submitted),
                         tone = latestRequest?.status?.badgeTone() ?: BadgeTone.NEUTRAL
                     )
                 }
                 latestRequest?.rejectionReason?.takeIf(String::isNotBlank)?.let { reason ->
                     Text(
-                        text = "Feedback: $reason",
+                        text = stringResource(R.string.feedback_reason, reason),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -556,19 +573,22 @@ private fun DashboardDetails(
 
     // Customer Feedback
     SectionHeader(
-        title = "Customer feedback",
+        title = stringResource(R.string.customer_feedback),
         subtitle = if (dashboard.feedback.reviewCount == 0) {
-            "Reviews approved by moderators appear here"
+            stringResource(R.string.approved_reviews_subtitle)
         } else {
-            "${dashboard.feedback.reviewCount} approved " +
-                if (dashboard.feedback.reviewCount == 1) "review" else "reviews"
+            if (dashboard.feedback.reviewCount == 1) {
+                stringResource(R.string.one_approved_review)
+            } else {
+                stringResource(R.string.approved_reviews_count, dashboard.feedback.reviewCount)
+            }
         }
     )
     if (dashboard.feedback.approvedReviews.isEmpty()) {
         EmptyStateView(
             icon = Icons.Rounded.RateReview,
-            title = "No reviews yet",
-            message = "Customer ratings and approved reviews will appear here once you complete work on MuyaNet."
+            title = stringResource(R.string.no_reviews_yet),
+            message = stringResource(R.string.no_customer_feedback_yet)
         )
     } else {
         dashboard.feedback.approvedReviews.forEach { review ->
@@ -592,7 +612,7 @@ private fun DashboardDetails(
                 }
                 Text(
                     text = review.comment?.takeIf(String::isNotBlank)
-                        ?: "No written comment was provided.",
+                        ?: stringResource(R.string.review_comment_missing),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )

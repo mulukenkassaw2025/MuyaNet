@@ -34,8 +34,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AdminDashboardStats
 import com.muyanet.app.data.model.AdminPlatformActivity
@@ -44,6 +46,7 @@ import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.language.LanguageSelectorButton
 import com.muyanet.app.ui.language.LocalAppLanguage
+import com.muyanet.app.ui.language.localizedTitle
 import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.FeedbackMessage
@@ -143,12 +146,12 @@ fun AdminDashboardTab(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "Hi, $firstName",
+                                text = stringResource(R.string.greeting_name, firstName),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Administrator",
+                                text = stringResource(R.string.administrator_role),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BrandPrimary,
                                 fontWeight = FontWeight.Medium
@@ -165,7 +168,7 @@ fun AdminDashboardTab(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh"
+                            contentDescription = stringResource(R.string.refresh)
                         )
                     }
                 }
@@ -176,13 +179,13 @@ fun AdminDashboardTab(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "MuyaNet Admin",
+                        text = "MuyaNet ${stringResource(R.string.admin_role)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = BrandPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Platform Overview",
+                        text = stringResource(R.string.platform_overview),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -192,7 +195,7 @@ fun AdminDashboardTab(
             when (val s = state) {
                 AdminDashboardTabState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) {
                     LoadingIndicator(
-                        message = "Loading platform statistics…",
+                        message = stringResource(R.string.loading),
                         modifier = Modifier.padding(vertical = 32.dp)
                     )
                 }
@@ -200,7 +203,7 @@ fun AdminDashboardTab(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         FeedbackMessage(message = s.message, type = FeedbackType.ERROR)
                         CustomButton(
-                            text = "Try again",
+                            text = stringResource(R.string.retry),
                             onClick = { scope.launch { load(false) } },
                             fullWidth = true
                         )
@@ -216,7 +219,7 @@ fun AdminDashboardTab(
                     // Stats label
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "Statistics",
+                            text = stringResource(R.string.statistics),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -225,7 +228,7 @@ fun AdminDashboardTab(
                     // Stat tiles
                     item {
                         StatTile(
-                            label = "Customers",
+                            label = stringResource(R.string.registered_customers),
                             value = s.stats.registeredCustomers.toString(),
                             icon = Icons.Rounded.People,
                             accentColor = StatusSuccess
@@ -233,7 +236,7 @@ fun AdminDashboardTab(
                     }
                     item {
                         StatTile(
-                            label = "Technicians",
+                            label = stringResource(R.string.registered_technicians),
                             value = s.stats.registeredTechnicians.toString(),
                             icon = Icons.Rounded.Build,
                             accentColor = BrandPrimary
@@ -241,7 +244,7 @@ fun AdminDashboardTab(
                     }
                     item {
                         StatTile(
-                            label = "Verified",
+                            label = stringResource(R.string.verified),
                             value = s.stats.approvedTechnicians.toString(),
                             icon = Icons.Rounded.VerifiedUser,
                             accentColor = StatusSuccess
@@ -249,7 +252,7 @@ fun AdminDashboardTab(
                     }
                     item {
                         StatTile(
-                            label = "Pending Verif.",
+                            label = stringResource(R.string.pending_verif),
                             value = s.stats.pendingVerificationSubmissions.toString(),
                             icon = Icons.Rounded.Schedule,
                             accentColor = StatusWarning
@@ -257,7 +260,7 @@ fun AdminDashboardTab(
                     }
                     item {
                         StatTile(
-                            label = "Suspended",
+                            label = stringResource(R.string.suspended),
                             value = s.stats.suspendedOrDeactivatedAccounts.toString(),
                             icon = Icons.Rounded.People,
                             accentColor = StatusError
@@ -267,7 +270,7 @@ fun AdminDashboardTab(
                     // Recent activity
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "Recent Activity",
+                            text = stringResource(R.string.recent_activity),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 4.dp)
@@ -276,8 +279,8 @@ fun AdminDashboardTab(
                     if (s.stats.recentActivities.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyStateView(
-                                title = "No recent activity",
-                                message = "Registrations, verifications, and reviews will appear here.",
+                                title = stringResource(R.string.no_recent_activity),
+                                message = stringResource(R.string.no_recent_activity_message),
                                 icon = Icons.Rounded.Schedule
                             )
                         }
@@ -309,7 +312,7 @@ private fun AdminActivityCard(activity: AdminPlatformActivity) {
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = activity.title,
+                    text = activity.localizedTitle(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )

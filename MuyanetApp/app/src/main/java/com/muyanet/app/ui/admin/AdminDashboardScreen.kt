@@ -36,9 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AdminDashboardStats
 import com.muyanet.app.data.model.AdminPlatformActivity
@@ -54,6 +56,7 @@ import com.muyanet.app.ui.components.MuyaNetCard
 import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatTile
+import com.muyanet.app.ui.language.localizedTitle
 import com.muyanet.app.ui.theme.StatusError
 import com.muyanet.app.ui.theme.StatusSuccess
 import com.muyanet.app.ui.theme.StatusWarning
@@ -93,10 +96,10 @@ fun AdminDashboardScreen(
 ) {
     if (user.role != UserRole.ADMIN || user.accountStatus != AccountStatus.ACTIVE) {
         EmptyStateView(
-            title = "Administrator access required",
-            message = "Sign in with an active administrator account to view platform statistics.",
+            title = stringResource(R.string.administrator_access_required),
+            message = stringResource(R.string.admin_access_subtitle),
             icon = Icons.Outlined.Person,
-            actionLabel = "Sign out",
+            actionLabel = stringResource(R.string.sign_out),
             onAction = onSignOut,
             modifier = modifier
         )
@@ -148,8 +151,8 @@ fun AdminDashboardScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             MuyaNetTopBar(
-                title = "Admin dashboard",
-                subtitle = "Platform overview",
+                title = stringResource(R.string.dashboard),
+                subtitle = stringResource(R.string.platform_overview),
                 actions = {
                     IconButton(
                         onClick = {
@@ -160,19 +163,19 @@ fun AdminDashboardScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh dashboard"
+                            contentDescription = stringResource(R.string.refresh_dashboard)
                         )
                     }
                     IconButton(onClick = onOpenAccount) {
                         Icon(
                             imageVector = Icons.Outlined.Person,
-                            contentDescription = "Open administrator account"
+                            contentDescription = stringResource(R.string.admin_profile)
                         )
                     }
                     IconButton(onClick = onSignOut) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = "Sign out"
+                            contentDescription = stringResource(R.string.sign_out)
                         )
                     }
                 }
@@ -192,7 +195,7 @@ fun AdminDashboardScreen(
                 AdminDashboardState.Loading -> item(
                     span = { GridItemSpan(maxLineSpan) }
                 ) {
-                    LoadingIndicator(message = "Loading platform statistics…")
+                    LoadingIndicator(message = stringResource(R.string.loading))
                 }
                 is AdminDashboardState.Error -> item(
                     span = { GridItemSpan(maxLineSpan) }
@@ -203,7 +206,7 @@ fun AdminDashboardScreen(
                             type = FeedbackType.ERROR
                         )
                         CustomButton(
-                            text = "Try again",
+                            text = stringResource(R.string.retry),
                             onClick = {
                                 scope.launch { loadDashboard(manualRefresh = false) }
                             },
@@ -214,8 +217,8 @@ fun AdminDashboardScreen(
                 is AdminDashboardState.Content -> {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SectionHeader(
-                            title = "Platform overview",
-                            subtitle = "A live snapshot of customers, technicians, and account activity."
+                            title = stringResource(R.string.platform_overview),
+                            subtitle = stringResource(R.string.platform_overview_subtitle)
                         )
                     }
                     items(metrics, key = AdminDashboardMetric::key) { metric ->
@@ -228,46 +231,46 @@ fun AdminDashboardScreen(
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SectionHeader(
-                            title = "Administration",
-                            subtitle = "Open available tools to manage platform activity."
+                            title = stringResource(R.string.admin),
+                            subtitle = stringResource(R.string.platform_admin_tools)
                         )
                     }
                     item {
                         AdminNavigationCard(
-                            title = "User management",
-                            description = "Search accounts and manage access.",
+                            title = stringResource(R.string.user_management),
+                            description = stringResource(R.string.manage_users_description),
                             icon = Icons.Rounded.People,
                             onClick = onOpenUsers
                         )
                     }
                     item {
                         AdminNavigationCard(
-                            title = "Service categories",
-                            description = "Create, edit, activate, or deactivate service options.",
+                            title = stringResource(R.string.service_categories),
+                            description = stringResource(R.string.manage_categories_description),
                             icon = Icons.Rounded.Build,
                             onClick = onOpenServiceCategories
                         )
                     }
                     item {
                         AdminNavigationCard(
-                            title = "Technician verification",
-                            description = "Review technician profiles and submitted documents.",
+                            title = stringResource(R.string.technician_verification),
+                            description = stringResource(R.string.manage_verification_description),
                             icon = Icons.Rounded.VerifiedUser,
                             onClick = onOpenVerification
                         )
                     }
                     item {
                         AdminNavigationCard(
-                            title = "Review moderation",
-                            description = "Review and decide on customer submissions.",
+                            title = stringResource(R.string.review_moderation),
+                            description = stringResource(R.string.manage_reviews_description),
                             icon = Icons.Rounded.Star,
                             onClick = onOpenReviews
                         )
                     }
                     item {
                         AdminNavigationCard(
-                            title = "Account settings",
-                            description = "View administrator account details.",
+                            title = stringResource(R.string.account_settings),
+                            description = stringResource(R.string.view_admin_account_details),
                             icon = Icons.Outlined.Person,
                             onClick = onOpenAccount
                         )
@@ -281,16 +284,16 @@ fun AdminDashboardScreen(
                                 )
                             }
                             SectionHeader(
-                                title = "Recent activity",
-                                subtitle = "Recent registrations, verification submissions, and reviews."
+                                title = stringResource(R.string.recent_activity),
+                                subtitle = stringResource(R.string.recent_activity_description)
                             )
                         }
                     }
                     if (state.stats.recentActivities.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyStateView(
-                                title = "No recent activity",
-                                message = "New registrations, verification submissions, and reviews will appear here.",
+                                title = stringResource(R.string.no_recent_activity),
+                                message = stringResource(R.string.no_recent_activity_message),
                                 icon = Icons.Rounded.Schedule
                             )
                         }
@@ -313,35 +316,35 @@ fun AdminDashboardScreen(
 private fun AdminDashboardStats.toMetrics() = listOf(
     AdminDashboardMetric(
         key = "customers",
-        label = "Registered customers",
+        label = stringResource(R.string.registered_customers),
         value = registeredCustomers,
         icon = Icons.Outlined.Person,
         accent = MaterialTheme.colorScheme.primary
     ),
     AdminDashboardMetric(
         key = "technicians",
-        label = "Registered technicians",
+        label = stringResource(R.string.registered_technicians),
         value = registeredTechnicians,
         icon = Icons.Rounded.Build,
         accent = MaterialTheme.colorScheme.secondary
     ),
     AdminDashboardMetric(
         key = "approved-technicians",
-        label = "Approved technicians",
+        label = stringResource(R.string.approved_technicians),
         value = approvedTechnicians,
         icon = Icons.Rounded.VerifiedUser,
         accent = StatusSuccess
     ),
     AdminDashboardMetric(
         key = "pending-verification",
-        label = "Pending verification",
+        label = stringResource(R.string.pending_verification),
         value = pendingVerificationSubmissions,
         icon = Icons.Rounded.Schedule,
         accent = StatusWarning
     ),
     AdminDashboardMetric(
         key = "restricted-accounts",
-        label = "Suspended / deactivated",
+        label = stringResource(R.string.suspended_deactivated),
         value = suspendedOrDeactivatedAccounts,
         icon = Icons.Rounded.VerifiedUser,
         accent = StatusError
@@ -392,7 +395,7 @@ private fun ActivityCard(activity: AdminPlatformActivity) {
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = activity.title,
+                    text = activity.localizedTitle(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )

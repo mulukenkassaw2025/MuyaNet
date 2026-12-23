@@ -354,7 +354,11 @@ service cloud.firestore {
           && data.customerUid + '_' + data.technicianUid == favoriteId;
       }
 
-      allow read: if isAdmin()
+      allow get: if isAdmin()
+        || (isActiveCustomer()
+          && (favoriteId.split('_')[0] == request.auth.uid
+            || resource.data.customerUid == request.auth.uid));
+      allow list: if isAdmin()
         || (isActiveCustomer() && resource.data.customerUid == request.auth.uid);
       allow create: if isActiveCustomer()
         && validFavorite(
@@ -395,7 +399,13 @@ service cloud.firestore {
           && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED'];
       }
 
-      allow read: if isAdmin()
+      allow get: if isAdmin()
+        || (isActiveCustomer()
+          && (reviewId.split('_')[0] == request.auth.uid
+            || resource.data.moderationStatus == 'APPROVED'
+            || resource.data.customerUid == request.auth.uid))
+        || isTechnicianOwner(resource.data.technicianUid);
+      allow list: if isAdmin()
         || isTechnicianOwner(resource.data.technicianUid)
         || (isActiveCustomer()
           && (resource.data.moderationStatus == 'APPROVED'

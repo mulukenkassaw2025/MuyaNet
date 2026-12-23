@@ -65,7 +65,7 @@ fun AdminHomeShell(
         ),
         BottomNavTab(
             route = AdminTabRoute.Notifications,
-            label = "Alerts",
+            label = stringResource(R.string.alerts),
             selectedIcon = Icons.Rounded.Notifications,
             unselectedIcon = Icons.Outlined.Notifications
         ),
