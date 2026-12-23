@@ -37,6 +37,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/technicianProfiles/$(uid)).data.isDiscoverable == true;
     }
 
+    function isValidTechnician(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN';
+    }
+
     function validWorkingDaySchedule(entry) {
       return entry is map
         && entry.keys().hasOnly(['dayOfWeek', 'startLocalTime', 'endLocalTime'])
@@ -357,8 +362,8 @@ service cloud.firestore {
           request.auth.uid,
           request.resource.data.technicianUid
         )
-        && request.resource.data.createdAt == request.time
-        && isDiscoverableTechnician(request.resource.data.technicianUid);
+        && request.resource.data.createdAt is timestamp
+        && exists(/databases/$(database)/documents/technicianProfiles/$(request.resource.data.technicianUid));
       allow update: if false;
       allow delete: if isActiveCustomer()
         && resource.data.customerUid == request.auth.uid
@@ -406,9 +411,9 @@ service cloud.firestore {
           'comment', 'moderationStatus', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.moderationStatus == 'PENDING'
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && isDiscoverableTechnician(request.resource.data.technicianUid);
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && exists(/databases/$(database)/documents/technicianProfiles/$(request.resource.data.technicianUid));
       allow update: if (
           isActiveCustomer()
           && resource.data.customerUid == request.auth.uid
