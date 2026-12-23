@@ -435,17 +435,12 @@ private fun AdminVerificationDetailsScreen(
                         "Service area",
                         listOfNotNull(
                             profile?.serviceArea?.city?.takeIf(String::isNotBlank),
-                            profile?.serviceArea?.kebele?.takeIf(String::isNotBlank)
+                            profile?.serviceArea?.address?.takeIf(String::isNotBlank)
                         ).joinToString(", ").ifBlank { "Not provided" }
                     )
                     VerificationDetailRow(
                         "Services",
                         profile?.serviceCategoryIds?.joinToString().orEmpty()
-                            .ifBlank { "Not provided" }
-                    )
-                    VerificationDetailRow(
-                        "Skills",
-                        profile?.skills?.joinToString().orEmpty()
                             .ifBlank { "Not provided" }
                     )
                     VerificationDetailRow(
@@ -490,7 +485,7 @@ private fun AdminVerificationDetailsScreen(
             item {
                 SectionHeader(
                     title = "Submitted documents",
-                    subtitle = "Document links are private and available for a limited time."
+                    subtitle = "Tap a document to open it."
                 )
             }
             items(request.documents, key = VerificationDocumentMetadata::storagePath) { document ->
@@ -516,14 +511,12 @@ private fun AdminVerificationDetailsScreen(
                                 openingStoragePath = document.storagePath
                                 feedback = null
                                 try {
-                                    val signedUrl =
-                                        repository.loadSignedVerificationDocumentUrl(
-                                            adminUser = adminUser,
-                                            requestId = request.requestId,
-                                            storagePath = document.storagePath
-                                        )
+                                    // Build direct Cloudinary URL — unsigned uploads are public
+                                    val resourceType = if (document.contentType == "application/pdf") "raw" else "image"
+                                    val cloudName = com.muyanet.app.BuildConfig.CLOUDINARY_CLOUD_NAME
+                                    val directUrl = "https://res.cloudinary.com/$cloudName/$resourceType/upload/v1/${document.storagePath}"
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(signedUrl))
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(directUrl))
                                     )
                                 } catch (error: CancellationException) {
                                     throw error
