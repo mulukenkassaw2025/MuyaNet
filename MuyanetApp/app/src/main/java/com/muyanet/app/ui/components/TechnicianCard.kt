@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.WorkHistory
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -99,7 +99,7 @@ fun TechnicianCard(
     val categoryNames = profile.serviceCategoryIds.mapNotNull { id -> categoriesById[id]?.name }
     val locationText = listOfNotNull(
         profile.serviceArea?.city?.takeIf(String::isNotBlank),
-        profile.serviceArea?.kebele?.takeIf(String::isNotBlank)
+        profile.serviceArea?.address?.takeIf(String::isNotBlank)
     ).joinToString(", ")
 
     MuyaNetCard(modifier = modifier, onClick = onClick) {
@@ -134,7 +134,7 @@ fun TechnicianCard(
                 )
                 // Name
                 Text(
-                    text = profile.displayName.orEmpty(),
+                    text = profile.displayName?.takeIf(String::isNotBlank) ?: "Technician",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -153,8 +153,12 @@ fun TechnicianCard(
                 // Location + experience
                 val meta = listOfNotNull(
                     locationText.takeIf(String::isNotBlank),
-                    profile.yearsExperience?.let {
-                        if (it == 1) "1+ year of experience" else "$it+ years of experience"
+                    profile.yearsExperience?.let { years ->
+                        when (years) {
+                            0 -> "Less than 1 year experience"
+                            1 -> "1 year of experience"
+                            else -> "$years+ years of experience"
+                        }
                     }
                 ).joinToString(" · ")
                 if (meta.isNotBlank()) {
@@ -179,7 +183,8 @@ fun TechnicianCard(
                     )
                     Text(
                         text = feedback?.takeIf { it.reviewCount > 0 }?.let {
-                            "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} reviews)"
+                            val label = if (it.reviewCount == 1) "review" else "reviews"
+                            "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} $label)"
                         } ?: "No ratings yet",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -282,9 +287,9 @@ fun TechnicianDetailBottomSheet(
     }
     var isPortfolioLoading by remember(profile.uid) { mutableStateOf(true) }
     var portfolioError by remember(profile.uid) { mutableStateOf<String?>(null) }
-    var selectedImageUrl by remember { mutableStateOf<String?>(null) }
-    var actionFeedback by remember { mutableStateOf<String?>(null) }
-    var approvedReviews by remember(profile.uid) {
+    var selectedImageUrl by remember(profile.uid) { mutableStateOf<String?>(null) }
+    var actionFeedback by remember(profile.uid) { mutableStateOf<String?>(null) }
+    var approvedReviews by remember(profile.uid, feedback?.approvedReviews) {
         mutableStateOf(feedback?.approvedReviews.orEmpty())
     }
     var ownReview by remember(user.uid, profile.uid) { mutableStateOf<TechnicianReview?>(null) }
@@ -362,7 +367,7 @@ fun TechnicianDetailBottomSheet(
             Text(
                 text = "Technician",
                 style = MaterialTheme.typography.labelLarge,
-                color = com.muyanet.app.ui.theme.BrandPrimary,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
 
@@ -388,8 +393,12 @@ fun TechnicianDetailBottomSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = profile.yearsExperience?.let {
-                            if (it == 1) "1+ year of experience" else "$it+ years of experience"
+                        text = profile.yearsExperience?.let { years ->
+                            when (years) {
+                                0 -> "Less than 1 year experience"
+                                1 -> "1 year of experience"
+                                else -> "$years+ years of experience"
+                            }
                         } ?: "Experience not listed",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -406,18 +415,31 @@ fun TechnicianDetailBottomSheet(
                         )
                         Text(
                             text = displayedFeedback.takeIf { it.reviewCount > 0 }?.let {
-                                "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} reviews)"
+                                val label = if (it.reviewCount == 1) "review" else "reviews"
+                                "${String.format(Locale.ROOT, "%.1f", it.averageRating)} (${it.reviewCount} $label)"
                             } ?: "No ratings yet",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                // Availability badge top-right
-                StatusBadge(
-                    text = profile.availabilityStatus.displayName,
-                    tone = profile.availabilityStatus.badgeTone()
-                )
+                // Availability badge + Favorite toggle
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    onToggleFavorite?.let {
+                        FavoriteActionButton(
+                            isFavorite = isFavorite,
+                            isUpdating = isFavoriteUpdating,
+                            onClick = it
+                        )
+                    }
+                    StatusBadge(
+                        text = profile.availabilityStatus.displayName,
+                        tone = profile.availabilityStatus.badgeTone()
+                    )
+                }
             }
 
             // Quick contact actions
@@ -448,7 +470,9 @@ fun TechnicianDetailBottomSheet(
                                 containerColor = StatusSuccess,
                                 contentColor = androidx.compose.ui.graphics.Color.White
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Call,
@@ -528,10 +552,10 @@ fun TechnicianDetailBottomSheet(
                 FeedbackMessage(message = it, type = FeedbackType.INFO)
             }
 
-            // Experience and skills
+            // Experience and bio
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Experience and skills",
+                    text = "Experience and bio",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -543,7 +567,7 @@ fun TechnicianDetailBottomSheet(
                 )
             }
 
-            // Services & Skills
+            // Services
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "Services", style = MaterialTheme.typography.titleMedium)
                 val activeCategoryNames = profile.serviceCategoryIds.mapNotNull { id ->
@@ -569,37 +593,6 @@ fun TechnicianDetailBottomSheet(
                                     text = name,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(
-                                        horizontal = 10.dp,
-                                        vertical = 6.dp
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(text = "Skills", style = MaterialTheme.typography.titleMedium)
-                if (profile.skills.isEmpty()) {
-                    Text(
-                        text = "No skills listed yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        profile.skills.forEach { skill ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(
-                                    text = skill,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(
                                         horizontal = 10.dp,
                                         vertical = 6.dp
@@ -793,6 +786,11 @@ fun TechnicianDetailBottomSheet(
                                 maxLines = 5
                             )
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isReviewSaving) {
+                                        attestedService = !attestedService
+                                    },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -804,13 +802,6 @@ fun TechnicianDetailBottomSheet(
                                 Text(
                                     text = "I confirm I received service from this technician.",
                                     style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            if (reviewRating == 0) {
-                                Text(
-                                    text = "Choose a rating from 1 to 5 stars.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                             CustomButton(
@@ -846,9 +837,7 @@ fun TechnicianDetailBottomSheet(
                                                     TechnicianFeedback.fromReviews(approvedReviews)
                                                 )
                                                 ownReview = saved
-                                                reviewMessage =
-                                                    "Review submitted for admin approval." to
-                                                        FeedbackType.SUCCESS
+                                                reviewMessage = null
                                             } catch (error: CancellationException) {
                                                 throw error
                                             } catch (error: Exception) {
@@ -903,7 +892,7 @@ fun TechnicianDetailBottomSheet(
                     ) {
                         val area = listOfNotNull(
                             profile.serviceArea?.city?.takeIf(String::isNotBlank),
-                            profile.serviceArea?.kebele?.takeIf(String::isNotBlank)
+                            profile.serviceArea?.address?.takeIf(String::isNotBlank)
                         ).joinToString(", ")
                         InfoRow(
                             icon = Icons.Rounded.LocationOn,
@@ -1065,7 +1054,10 @@ fun PortfolioImageLightboxDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .background(Color.Black.copy(alpha = 0.92f), RoundedCornerShape(20.dp))
+                .background(
+                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(20.dp)
+                )
                 .padding(12.dp)
         ) {
             Column(
@@ -1080,7 +1072,7 @@ fun PortfolioImageLightboxDialog(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Close preview",
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.inverseOnSurface
                         )
                     }
                 }
@@ -1089,8 +1081,9 @@ fun PortfolioImageLightboxDialog(
                     contentDescription = "Full portfolio image",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp),
-                    contentScale = ContentScale.Fit
+                        .height(460.dp),
+                    contentScale = ContentScale.Fit,
+                    maxDimension = 1600
                 )
             }
         }

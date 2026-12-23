@@ -43,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.CustomerAccountDetails
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -83,7 +85,7 @@ fun AccountProfileScreen(
     var customerEditFeedback by remember(user.uid) { mutableStateOf<String?>(null) }
     val email = remember(user.uid) { repository.authenticatedEmail(user) }
 
-    Column(modifier = modifier.fillMaxSize().statusBarsPadding()) {
+    Column(modifier = modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp)) {
         // Top bar
         Row(
             modifier = Modifier
@@ -94,13 +96,13 @@ fun AccountProfileScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Profile",
+                    text = stringResource(R.string.profile),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = BrandPrimary
                 )
                 Text(
-                    text = "Manage your profile and settings",
+                    text = stringResource(R.string.manage_profile_settings),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -230,7 +232,7 @@ fun AccountProfileScreen(
 
             // Account Info section
             Spacer(Modifier.height(16.dp))
-            ProfileSectionLabel(text = "Account Info")
+            ProfileSectionLabel(text = stringResource(R.string.account_info))
             MuyaNetCard {
                 if (user.role == UserRole.CUSTOMER) {
                     InfoRow(
@@ -284,11 +286,11 @@ fun AccountProfileScreen(
             // Change Password section (customers & technicians only)
             if (user.role != UserRole.ADMIN) {
                 Spacer(Modifier.height(16.dp))
-                ProfileSectionLabel(text = "Change Password")
+                ProfileSectionLabel(text = stringResource(R.string.change_password))
                 MuyaNetCard(contentPadding = 0.dp) {
                     ProfileActionRow(
                         icon = Icons.Rounded.Lock,
-                        title = "Change password",
+                        title = stringResource(R.string.change_password),
                         onClick = { showChangePasswordDialog = true }
                     )
                 }
@@ -309,7 +311,7 @@ fun AccountProfileScreen(
                 )
             ) {
                 Text(
-                    text = "sign out",
+                    text = stringResource(R.string.sign_out),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(vertical = 6.dp)

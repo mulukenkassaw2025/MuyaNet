@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -56,11 +57,11 @@ import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetCard
-import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.PortfolioImageLightboxDialog
 import com.muyanet.app.ui.components.PortfolioImagePreview
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatusBadge
+import com.muyanet.app.ui.theme.BrandPrimary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -139,22 +140,38 @@ fun TechnicianPortfolioScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        MuyaNetTopBar(
-            title = "Work Portfolio",
-            subtitle = "JPEG, PNG, or WebP up to 5 MB",
-            onNavigateBack = if (embeddedInBottomNav) null else onHome,
-            actions = {
-                IconButton(
-                    onClick = { scope.launch { reloadPortfolio() } },
-                    enabled = !isLoading && !isUploading
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh portfolio"
-                    )
-                }
+        // Brand header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Portfolio",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandPrimary
+                )
+                Text(
+                    text = "Showcase your work to customers",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-        )
+            IconButton(
+                onClick = { scope.launch { reloadPortfolio() } },
+                enabled = !isLoading && !isUploading
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh portfolio"
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -234,7 +251,7 @@ fun TechnicianPortfolioScreen(
                 else -> {
                     SectionHeader(
                         title = "Uploaded photos",
-                        subtitle = "${images.size} " + if (images.size == 1) "photo" else "photos" + " visible to customers"
+                        subtitle = "${images.size} ${if (images.size == 1) "photo" else "photos"} visible to customers"
                     )
                     images.forEach { image ->
                         PortfolioImageCard(

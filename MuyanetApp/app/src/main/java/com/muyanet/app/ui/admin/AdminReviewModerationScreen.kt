@@ -13,7 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.components.MuyaNetTopBar
@@ -31,14 +33,14 @@ fun AdminReviewModerationScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MuyaNetTopBar(
-                title = "Review moderation",
-                subtitle = "Manage customer feedback",
+                title = stringResource(R.string.review_moderation),
+                subtitle = stringResource(R.string.customer_feedback),
                 onNavigateBack = onNavigateBack,
                 actions = {
                     IconButton(onClick = onSignOut) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = "Sign out"
+                            contentDescription = stringResource(R.string.sign_out)
                         )
                     }
                 }

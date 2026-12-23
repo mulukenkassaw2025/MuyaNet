@@ -14,11 +14,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.UploadFile
@@ -54,16 +55,13 @@ import com.muyanet.app.data.model.detectVerificationDocumentContentType
 import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.data.repository.VerificationDocumentUpload
 import com.muyanet.app.ui.components.BadgeTone
-import com.muyanet.app.ui.components.ConfirmationDialog
 import com.muyanet.app.ui.components.CustomButton
-import com.muyanet.app.ui.components.CustomOutlinedButton
 import com.muyanet.app.ui.components.CustomTonalButton
 import com.muyanet.app.ui.components.ErrorStateView
 import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetCard
-import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.badgeTone
 import kotlinx.coroutines.CancellationException
@@ -98,7 +96,6 @@ fun TechnicianVerificationScreen(
     var submittingType by remember { mutableStateOf<VerificationType?>(null) }
     var uploadProgress by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<Pair<String, FeedbackType>?>(null) }
-    var showSignOutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -189,22 +186,53 @@ fun TechnicianVerificationScreen(
         requests.filter { it.verificationType == VerificationType.PROFESSIONAL }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        MuyaNetTopBar(
-            title = "Verification",
-            subtitle = "Identity & professional review",
-            onNavigateBack = { if (submittingType == null) onHome() },
-            actions = {
+        // Brand header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(
-                    onClick = { scope.launch { reloadRequests() } },
-                    enabled = !isLoading && submittingType == null
+                    onClick = onHome,
+                    enabled = submittingType == null
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh verification status"
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back"
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Verification",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Identity & professional review",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-        )
+            IconButton(
+                onClick = { scope.launch { reloadRequests() } },
+                enabled = !isLoading && submittingType == null
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh verification status"
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -215,7 +243,7 @@ fun TechnicianVerificationScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             FeedbackMessage(
-                message = "Verification uploads use unsigned Cloudinary storage and do not provide private access control. Avoid uploading sensitive documents unless signed private storage is enabled. Accepted formats: PDF, JPEG, PNG, or WebP (max 10 MB each).",
+                message = "Upload clear copies of your documents. Accepted formats: PDF, JPEG, PNG, or WebP (max 10 MB each, up to $MAX_VERIFICATION_DOCUMENTS files).",
                 type = FeedbackType.INFO
             )
 
@@ -284,38 +312,8 @@ fun TechnicianVerificationScreen(
                 }
             }
 
-            CustomOutlinedButton(
-                text = "Back to MuyaNet",
-                onClick = onHome,
-                enabled = submittingType == null,
-                fullWidth = true
-            )
-            CustomOutlinedButton(
-                text = "Sign out",
-                leadingIcon = Icons.AutoMirrored.Rounded.Logout,
-                onClick = { showSignOutDialog = true },
-                enabled = submittingType == null,
-                isDestructive = true,
-                fullWidth = true
-            )
-
             Spacer(Modifier.height(4.dp))
         }
-    }
-
-    if (showSignOutDialog) {
-        ConfirmationDialog(
-            title = "Sign out of MuyaNet?",
-            message = "You can sign back in anytime using your email and password.",
-            confirmText = "Sign out",
-            isDestructive = true,
-            icon = Icons.AutoMirrored.Rounded.Logout,
-            onConfirm = {
-                showSignOutDialog = false
-                onSignOut()
-            },
-            onDismiss = { showSignOutDialog = false }
-        )
     }
 }
 
@@ -389,10 +387,13 @@ private fun VerificationSubmissionSection(
             )
         }
 
-        requests.filter { it.status == VerificationStatus.REJECTED }.forEach { rejected ->
+        if (latest?.status == VerificationStatus.REJECTED) {
+            val formattedDate = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                .format(java.util.Date(latest.reviewedAtMillis ?: latest.submittedAtMillis))
+            val reason = latest.rejectionReason?.takeIf(String::isNotBlank)
+                ?: "Please submit corrected documents."
             FeedbackMessage(
-                message = rejected.rejectionReason?.takeIf(String::isNotBlank)
-                    ?: "Previous submission was rejected. Please submit corrected documents.",
+                message = "Rejected on $formattedDate: $reason",
                 type = FeedbackType.ERROR
             )
         }
@@ -489,9 +490,14 @@ private fun inspectVerificationDocument(
     }
     val detectedContentType = detectVerificationDocumentContentType(header)
         ?: throw IllegalArgumentException("Choose a PDF, JPEG, PNG, or WebP document.")
-    if (declaredContentType != null &&
-        declaredContentType != "application/octet-stream" &&
-        declaredContentType != detectedContentType
+    val normalizedDeclaredType = if (declaredContentType == "image/jpg") {
+        "image/jpeg"
+    } else {
+        declaredContentType
+    }
+    if (normalizedDeclaredType != null &&
+        normalizedDeclaredType != "application/octet-stream" &&
+        normalizedDeclaredType != detectedContentType
     ) {
         throw IllegalArgumentException("The selected file type does not match its document data.")
     }

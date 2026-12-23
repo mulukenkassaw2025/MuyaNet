@@ -17,24 +17,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.WorkHistory
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -73,16 +72,15 @@ import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.FullScreenLoadingState
 import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetCard
-import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.UserAvatar
 import com.muyanet.app.ui.components.badgeTone
+import com.muyanet.app.ui.theme.BrandPrimary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val MAX_PROFILE_ITEMS = 20
-private const val MAX_SKILL_LENGTH = 60
 private val PHONE_REGEX = Regex("""\+?[0-9][0-9\s()-]{6,19}""")
 private val TELEGRAM_USERNAME_REGEX = Regex("""[A-Za-z0-9_]{5,32}""")
 
@@ -101,11 +99,9 @@ fun TechnicianProfileScreen(
     var serviceCategories by remember(user.uid) { mutableStateOf(emptyList<ServiceCategory>()) }
     var isCategoriesLoading by remember(user.uid) { mutableStateOf(true) }
     var categoryError by remember(user.uid) { mutableStateOf<String?>(null) }
-    var skills by rememberSaveable(user.uid) { mutableStateOf(emptyList<String>()) }
-    var skillInput by rememberSaveable(user.uid) { mutableStateOf("") }
     var yearsExperience by rememberSaveable(user.uid) { mutableStateOf("") }
     var city by rememberSaveable(user.uid) { mutableStateOf(user.city.orEmpty()) }
-    var kebele by rememberSaveable(user.uid) { mutableStateOf("") }
+    var address by rememberSaveable(user.uid) { mutableStateOf("") }
     var phoneNumber by rememberSaveable(user.uid) { mutableStateOf(user.phoneNumber.orEmpty()) }
     var telegramUsername by rememberSaveable(user.uid) { mutableStateOf("") }
     var availabilityStatusName by rememberSaveable(user.uid) {
@@ -156,10 +152,9 @@ fun TechnicianProfileScreen(
                 fullName = it.displayName?.takeIf(String::isNotBlank) ?: user.displayName
                 biography = it.biography.orEmpty()
                 selectedCategoryIds = it.serviceCategoryIds
-                skills = it.skills
                 yearsExperience = it.yearsExperience?.toString().orEmpty()
                 city = it.serviceArea?.city?.takeIf(String::isNotBlank) ?: user.city.orEmpty()
-                kebele = it.serviceArea?.kebele.orEmpty()
+                address = it.serviceArea?.address.orEmpty()
                 phoneNumber = it.phoneNumber?.takeIf(String::isNotBlank)
                     ?: user.phoneNumber.orEmpty()
                 telegramUsername = it.telegramUsername.orEmpty()
@@ -181,7 +176,9 @@ fun TechnicianProfileScreen(
         } finally {
             isLoading = false
         }
-        loadCategories()
+        if (loadError == null) {
+            loadCategories()
+        }
     }
 
     LaunchedEffect(user.uid) {
@@ -199,8 +196,8 @@ fun TechnicianProfileScreen(
         feedback = null
     }
 
-    val availabilityStatus = AvailabilityStatus.values()
-        .first { it.name == availabilityStatusName }
+    val availabilityStatus = AvailabilityStatus.entries
+        .firstOrNull { it.name == availabilityStatusName } ?: AvailabilityStatus.OFF_DUTY
     val scheduleForSave = selectedWorkingDays.mapNotNull { dayName ->
         val day = WorkingDay.values().firstOrNull { it.name == dayName }
             ?: return@mapNotNull null
@@ -224,24 +221,6 @@ fun TechnicianProfileScreen(
         }
     }
 
-    val addSkill: () -> Unit = {
-        val skill = skillInput.trim()
-        when {
-            skill.isEmpty() -> feedback = "Enter a skill to add." to FeedbackType.ERROR
-            skill.length > MAX_SKILL_LENGTH ->
-                feedback = "Skills must be $MAX_SKILL_LENGTH characters or fewer." to FeedbackType.ERROR
-            skills.size >= MAX_PROFILE_ITEMS ->
-                feedback = "You can add up to $MAX_PROFILE_ITEMS skills." to FeedbackType.ERROR
-            skills.any { it.equals(skill, ignoreCase = true) } ->
-                feedback = "That skill has already been added." to FeedbackType.ERROR
-            else -> {
-                skills = skills + skill
-                skillInput = ""
-                feedback = null
-            }
-        }
-    }
-
     if (isLoading) {
         FullScreenLoadingState(message = "Loading your professional profile…")
         return
@@ -249,10 +228,21 @@ fun TechnicianProfileScreen(
 
     if (loadError != null) {
         Column(modifier = Modifier.fillMaxSize()) {
-            MuyaNetTopBar(
-                title = "Professional Profile",
-                onNavigateBack = if (returnHomeWhenComplete) null else onHome
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Profile Setup",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandPrimary
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -277,6 +267,20 @@ fun TechnicianProfileScreen(
                 }
             }
         }
+        if (showSignOutDialog) {
+            ConfirmationDialog(
+                title = "Sign out of MuyaNet?",
+                message = "You can sign back in anytime using your email and password.",
+                confirmText = "Sign out",
+                isDestructive = true,
+                icon = Icons.AutoMirrored.Rounded.Logout,
+                onConfirm = {
+                    showSignOutDialog = false
+                    onSignOut()
+                },
+                onDismiss = { showSignOutDialog = false }
+            )
+        }
         return
     }
 
@@ -285,24 +289,56 @@ fun TechnicianProfileScreen(
     val email = remember(user.uid) { repository.authenticatedEmail(user) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        MuyaNetTopBar(
-            title = if (profile?.isComplete == true) "Edit Profile" else "Profile Setup",
-            subtitle = email?.let { "Signed in as $it" },
-            onNavigateBack = if (!returnHomeWhenComplete) {
-                { if (!isSaving) onHome() }
-            } else null,
-            actions = {
-                IconButton(
-                    onClick = { showSignOutDialog = true },
-                    enabled = !isSaving
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Logout,
-                        contentDescription = "Sign out"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!returnHomeWhenComplete) {
+                    IconButton(
+                        onClick = onHome,
+                        enabled = !isSaving
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (profile?.isComplete == true) "Edit Profile" else "Profile Setup",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
+                    email?.let {
+                        Text(
+                            text = "Signed in as $it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-        )
+            IconButton(
+                onClick = { showSignOutDialog = true },
+                enabled = !isSaving
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                    contentDescription = "Sign out"
+                )
+            }
+        }
 
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -318,7 +354,6 @@ fun TechnicianProfileScreen(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Profile Header & Photo Card
                 MuyaNetCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -377,8 +412,8 @@ fun TechnicianProfileScreen(
                     CustomTextField(
                         value = biography,
                         onValueChange = { biography = it },
-                        label = "Professional description",
-                        placeholder = "Describe your skills, services, and what customers can expect.",
+                        label = "Professional description (optional)",
+                        placeholder = "Describe your services and what customers can expect.",
                         singleLine = false,
                         minLines = 3,
                         maxLines = 6,
@@ -500,55 +535,6 @@ fun TechnicianProfileScreen(
                     }
                 }
 
-                // Professional Skills
-                SectionHeader(
-                    title = "Professional skills",
-                    subtitle = "Add specific skills customers search for"
-                )
-                MuyaNetCard {
-                    CustomTextField(
-                        value = skillInput,
-                        onValueChange = { skillInput = it },
-                        label = "Add a skill",
-                        placeholder = "e.g. pipe repair, appliance installation",
-                        enabled = !isSaving
-                    )
-                    CustomTonalButton(
-                        text = "Add skill",
-                        leadingIcon = Icons.Rounded.Add,
-                        onClick = addSkill,
-                        enabled = !isSaving,
-                        fullWidth = true
-                    )
-                    if (skills.isEmpty()) {
-                        Text(
-                            "No skills added yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            skills.forEach { skill ->
-                                AssistChip(
-                                    onClick = { skills = skills - skill },
-                                    label = { Text(skill) },
-                                    trailingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Remove $skill",
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    enabled = !isSaving
-                                )
-                            }
-                        }
-                    }
-                }
-
                 // Location & Contact
                 SectionHeader(
                     title = "Location & contact",
@@ -572,10 +558,10 @@ fun TechnicianProfileScreen(
                         )
                     }
                     CustomTextField(
-                        value = kebele,
-                        onValueChange = { kebele = it },
-                        label = "Kebele",
-                        placeholder = "Enter your Kebele",
+                        value = address,
+                        onValueChange = { address = it },
+                        label = "Address",
+                        placeholder = "Enter your address",
                         leadingIcon = Icons.Rounded.LocationOn,
                         enabled = !isSaving
                     )
@@ -717,10 +703,10 @@ fun TechnicianProfileScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = listOf(city.trim(), kebele.trim())
+                                text = listOf(city.trim(), address.trim())
                                     .filter(String::isNotEmpty)
                                     .joinToString(", ")
-                                    .ifEmpty { "City and Kebele not set" },
+                                    .ifEmpty { "City and Address not set" },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -730,11 +716,13 @@ fun TechnicianProfileScreen(
                             tone = availabilityStatus.badgeTone()
                         )
                     }
-                    Text(
-                        text = biography.trim().ifEmpty { "Professional description not set" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (biography.isNotBlank()) {
+                        Text(
+                            text = biography.trim(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
                         text = "Phone: ${phoneNumber.ifBlank { "Not set" }}" +
                             (telegramUsername.trim().removePrefix("@").takeIf(String::isNotEmpty)
@@ -760,10 +748,8 @@ fun TechnicianProfileScreen(
                             selectedCategoryIds.isEmpty() -> "Select at least one service you provide."
                             selectedCategoryIds.size > MAX_PROFILE_ITEMS ->
                                 "Select no more than $MAX_PROFILE_ITEMS services."
-                            skills.isEmpty() -> "Add at least one professional skill."
-                            skillInput.isNotBlank() -> "Add or clear the skill you have typed."
                             city.isBlank() -> "Enter your city."
-                            kebele.isBlank() -> "Enter your Kebele."
+                            address.isBlank() -> "Enter your address."
                             !isValidPhoneNumber(phoneNumber) ->
                                 "Enter a valid phone number."
                             telegramUsername.trim().removePrefix("@").let {
@@ -775,9 +761,8 @@ fun TechnicianProfileScreen(
                             scheduleForSave.size != selectedWorkingDays.size ||
                                 scheduleForSave.any { !it.isValid } ->
                                 "Enter valid working hours in HH:mm format for each selected day."
-                            yearsExperience.isBlank() || experience == null ->
-                                "Enter your years of experience as a whole number."
-                            biography.isBlank() -> "Add a professional description."
+                            yearsExperience.isBlank() || experience == null || experience !in 0..80 ->
+                                "Enter your years of experience (0 to 80)."
                             else -> null
                         }
                         if (validationError != null) {
@@ -792,10 +777,9 @@ fun TechnicianProfileScreen(
                                         fullName = fullName,
                                         biography = biography,
                                         serviceCategoryIds = selectedCategoryIds,
-                                        skills = skills,
                                         yearsExperience = yearsExperience.toInt(),
                                         city = city,
-                                        kebele = kebele,
+                                        address = address,
                                         phoneNumber = phoneNumber,
                                         telegramUsername = telegramUsername,
                                         availabilityStatus = availabilityStatus,
@@ -804,9 +788,8 @@ fun TechnicianProfileScreen(
                                     )
                                     profile = savedProfile
                                     selectedCategoryIds = savedProfile.serviceCategoryIds
-                                    skills = savedProfile.skills
                                     city = savedProfile.serviceArea?.city.orEmpty()
-                                    kebele = savedProfile.serviceArea?.kebele.orEmpty()
+                                    address = savedProfile.serviceArea?.address.orEmpty()
                                     phoneNumber = savedProfile.phoneNumber.orEmpty()
                                     telegramUsername = savedProfile.telegramUsername.orEmpty()
                                     availabilityStatusName = savedProfile.availabilityStatus.name

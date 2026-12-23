@@ -46,7 +46,7 @@ fun normalizeTelegramUsername(value: String?): String? {
 
 data class ServiceArea(
     val city: String = "",
-    val kebele: String = ""
+    val address: String = ""
 )
 
 data class TechnicianProfile(
@@ -55,7 +55,7 @@ data class TechnicianProfile(
     val photoUrl: String? = null,
     val biography: String? = null,
     val serviceCategoryIds: List<String> = emptyList(),
-    val skills: List<String> = emptyList(),
+    val skills: List<String> = emptyList(), // kept for backward compatibility
     val yearsExperience: Int? = null,
     val serviceArea: ServiceArea? = null,
     val phoneNumber: String? = null,
@@ -67,11 +67,9 @@ data class TechnicianProfile(
         get() {
             val sections = listOf(
                 displayName?.isNotBlank() == true,
-                biography?.isNotBlank() == true,
                 serviceCategoryIds.isNotEmpty() && serviceCategoryIds.all(String::isNotBlank),
-                skills.isNotEmpty() && skills.all(String::isNotBlank),
                 yearsExperience != null && yearsExperience >= 0,
-                serviceArea?.let { it.city.isNotBlank() && it.kebele.isNotBlank() } == true,
+                serviceArea?.let { it.city.isNotBlank() && it.address.isNotBlank() } == true,
                 phoneNumber?.let {
                     it.matches(PHONE_REGEX) && it.count(Char::isDigit) in 7..20
                 } == true &&

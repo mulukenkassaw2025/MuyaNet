@@ -37,6 +37,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/technicianProfiles/$(uid)).data.isDiscoverable == true;
     }
 
+    function isValidTechnician(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'TECHNICIAN';
+    }
+
     function validWorkingDaySchedule(entry) {
       return entry is map
         && entry.keys().hasOnly(['dayOfWeek', 'startLocalTime', 'endLocalTime'])
@@ -349,7 +354,11 @@ service cloud.firestore {
           && data.customerUid + '_' + data.technicianUid == favoriteId;
       }
 
-      allow read: if isAdmin()
+      allow get: if isAdmin()
+        || (isActiveCustomer()
+          && (favoriteId.split('_')[0] == request.auth.uid
+            || resource.data.customerUid == request.auth.uid));
+      allow list: if isAdmin()
         || (isActiveCustomer() && resource.data.customerUid == request.auth.uid);
       allow create: if isActiveCustomer()
         && validFavorite(
@@ -357,8 +366,8 @@ service cloud.firestore {
           request.auth.uid,
           request.resource.data.technicianUid
         )
-        && request.resource.data.createdAt == request.time
-        && isDiscoverableTechnician(request.resource.data.technicianUid);
+        && request.resource.data.createdAt is timestamp
+        && exists(/databases/$(database)/documents/technicianProfiles/$(request.resource.data.technicianUid));
       allow update: if false;
       allow delete: if isActiveCustomer()
         && resource.data.customerUid == request.auth.uid
@@ -390,7 +399,13 @@ service cloud.firestore {
           && data.moderationStatus in ['PENDING', 'APPROVED', 'REJECTED'];
       }
 
-      allow read: if isAdmin()
+      allow get: if isAdmin()
+        || (isActiveCustomer()
+          && (reviewId.split('_')[0] == request.auth.uid
+            || resource.data.moderationStatus == 'APPROVED'
+            || resource.data.customerUid == request.auth.uid))
+        || isTechnicianOwner(resource.data.technicianUid);
+      allow list: if isAdmin()
         || isTechnicianOwner(resource.data.technicianUid)
         || (isActiveCustomer()
           && (resource.data.moderationStatus == 'APPROVED'
@@ -406,9 +421,9 @@ service cloud.firestore {
           'comment', 'moderationStatus', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.moderationStatus == 'PENDING'
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && isDiscoverableTechnician(request.resource.data.technicianUid);
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && exists(/databases/$(database)/documents/technicianProfiles/$(request.resource.data.technicianUid));
       allow update: if (
           isActiveCustomer()
           && resource.data.customerUid == request.auth.uid

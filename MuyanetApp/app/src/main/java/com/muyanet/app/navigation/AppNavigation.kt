@@ -19,13 +19,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LockPerson
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
@@ -41,7 +45,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.NavHostController
@@ -59,12 +65,7 @@ import com.muyanet.app.data.repository.TechnicianRepository
 import com.muyanet.app.ui.auth.AuthEntryScreen
 import com.muyanet.app.ui.auth.AuthFormScreen
 import com.muyanet.app.ui.auth.AuthMode
-import com.muyanet.app.ui.admin.AdminDashboardScreen
 import com.muyanet.app.ui.admin.AdminHomeShell
-import com.muyanet.app.ui.admin.AdminReviewModerationScreen
-import com.muyanet.app.ui.admin.AdminServiceCategoryManagementScreen
-import com.muyanet.app.ui.admin.AdminTechnicianVerificationScreen
-import com.muyanet.app.ui.admin.AdminUserManagementScreen
 import com.muyanet.app.ui.components.BottomNavTab
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.FullScreenLoadingState
@@ -72,6 +73,7 @@ import com.muyanet.app.ui.components.MuyaNetBottomBar
 import com.muyanet.app.ui.customer.CustomerFavoritesScreen
 import com.muyanet.app.ui.customer.CustomerHomeScreen
 import com.muyanet.app.ui.customer.TechnicianDirectoryScreen
+import com.muyanet.app.ui.notifications.NotificationScreen
 import com.muyanet.app.ui.profile.AdminProfileScreen
 import com.muyanet.app.ui.profile.AccountProfileScreen
 import com.muyanet.app.ui.technician.TechnicianAvailabilityScreen
@@ -83,11 +85,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private object CustomerTabRoute {
+    const val Home = "customer/tab/home"
     const val Explore = "customer/tab/explore"
     const val Favorites = "customer/tab/favorites"
-    const val Account = "customer/tab/account"
-    const val Directory = "customer/directory"
-    const val DirectoryWithCategory = "$Directory?categoryId={categoryId}"
+    const val Profile = "customer/tab/profile"
+    const val ExploreWithCategory = "$Explore?categoryId={categoryId}"
     const val CategoryIdArgument = "categoryId"
 }
 
@@ -95,6 +97,7 @@ private object TechnicianTabRoute {
     const val Dashboard = "technician/tab/dashboard"
     const val Availability = "technician/tab/availability"
     const val Portfolio = "technician/tab/portfolio"
+    const val Notifications = "technician/tab/notifications"
     const val Account = "technician/tab/account"
 }
 
@@ -125,14 +128,6 @@ fun AppNavigation(
                 val current = navController.currentDestination?.route
                 val target = when {
                     suspended -> Screen.Start
-                    user.role == UserRole.ADMIN &&
-                        current in setOf(
-                            Screen.AdminReviews,
-                            Screen.AdminAccount,
-                            Screen.AdminUsers,
-                            Screen.AdminTechnicianVerification,
-                            Screen.AdminServiceCategories
-                        ) -> current
                     user.role == UserRole.TECHNICIAN &&
                         current !in setOf(
                             Screen.TechnicianProfileSetup,
@@ -160,12 +155,7 @@ fun AppNavigation(
                         Screen.TechnicianProfileEdit,
                         Screen.TechnicianAvailability,
                         Screen.TechnicianPortfolio,
-                        Screen.TechnicianVerification,
-                        Screen.AdminReviews,
-                        Screen.AdminAccount,
-                        Screen.AdminUsers,
-                        Screen.AdminTechnicianVerification,
-                        Screen.AdminServiceCategories
+                        Screen.TechnicianVerification
                     )
                 ) {
                     navController.navigate(Screen.Start) {
@@ -204,60 +194,8 @@ fun AppNavigation(
                 authState = authState,
                 authRepository = authRepository,
                 technicianRepository = technicianRepository,
-                onOpenAdminReviews = { goTo(Screen.AdminReviews) },
-                onOpenAdminUsers = { goTo(Screen.AdminUsers) },
-                onOpenAdminVerification = { goTo(Screen.AdminTechnicianVerification) },
-                onOpenAdminServiceCategories = { goTo(Screen.AdminServiceCategories) },
-                onOpenAdminAccount = { goTo(Screen.AdminAccount) },
                 onEditTechnicianProfile = { goTo(Screen.TechnicianProfileEdit) },
-                onManageAvailability = { goTo(Screen.TechnicianAvailability) },
-                onManagePortfolio = { goTo(Screen.TechnicianPortfolio) },
                 onManageVerification = { goTo(Screen.TechnicianVerification) }
-            )
-        }
-        composable(Screen.AdminReviews) {
-            AdminReviewModerationDestination(
-                authState = authState,
-                authRepository = authRepository,
-                repository = technicianRepository,
-                callbacks = startCallbacks,
-                onNavigateBack = navController::navigateUp
-            )
-        }
-        composable(Screen.AdminAccount) {
-            AdminAccountDestination(
-                authState = authState,
-                authRepository = authRepository,
-                repository = technicianRepository,
-                callbacks = startCallbacks,
-                onNavigateBack = navController::navigateUp
-            )
-        }
-        composable(Screen.AdminUsers) {
-            AdminUserManagementDestination(
-                authState = authState,
-                authRepository = authRepository,
-                repository = technicianRepository,
-                callbacks = startCallbacks,
-                onNavigateBack = navController::navigateUp
-            )
-        }
-        composable(Screen.AdminTechnicianVerification) {
-            AdminTechnicianVerificationDestination(
-                authState = authState,
-                authRepository = authRepository,
-                repository = technicianRepository,
-                callbacks = startCallbacks,
-                onNavigateBack = navController::navigateUp
-            )
-        }
-        composable(Screen.AdminServiceCategories) {
-            AdminServiceCategoryDestination(
-                authState = authState,
-                authRepository = authRepository,
-                repository = technicianRepository,
-                callbacks = startCallbacks,
-                onNavigateBack = navController::navigateUp
             )
         }
         composable(Screen.TechnicianProfileSetup) {
@@ -547,14 +485,7 @@ private fun HomeScreen(
     authState: AuthState,
     authRepository: AuthRepository,
     technicianRepository: TechnicianRepository,
-    onOpenAdminReviews: () -> Unit,
-    onOpenAdminUsers: () -> Unit,
-    onOpenAdminVerification: () -> Unit,
-    onOpenAdminServiceCategories: () -> Unit,
-    onOpenAdminAccount: () -> Unit,
     onEditTechnicianProfile: () -> Unit = {},
-    onManageAvailability: () -> Unit = {},
-    onManagePortfolio: () -> Unit = {},
     onManageVerification: () -> Unit = {}
 ) {
     when (authState) {
@@ -567,9 +498,7 @@ private fun HomeScreen(
                     authRepository = authRepository,
                     onEditTechnicianProfile = onEditTechnicianProfile,
                     onManageVerification = onManageVerification,
-                    onSignOut = authRepository::signOut,
-                    onOpenStandaloneAvailability = onManageAvailability,
-                    onOpenStandalonePortfolio = onManagePortfolio
+                    onSignOut = authRepository::signOut
                 )
                 UserRole.CUSTOMER -> CustomerHomeShell(
                     user = user,
@@ -591,229 +520,50 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun AdminReviewModerationDestination(
-    authState: AuthState,
-    authRepository: AuthRepository,
-    repository: TechnicianRepository,
-    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
-    onNavigateBack: () -> Unit
-) {
-    when (authState) {
-        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
-        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
-        is AuthState.ProfileError -> IssueScreen(
-            title = "Profile unavailable",
-            message = authState.message,
-            onSignOut = authRepository::signOut
-        )
-        is AuthState.SignedIn -> {
-            val user = authState.user
-            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
-                AdminReviewModerationScreen(
-                    user = user,
-                    repository = repository,
-                    onNavigateBack = onNavigateBack,
-                    onSignOut = authRepository::signOut
-                )
-            } else {
-                IssueScreen(
-                    title = "Administrator access required",
-                    message = "An active administrator account is required to moderate reviews.",
-                    onSignOut = authRepository::signOut
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminServiceCategoryDestination(
-    authState: AuthState,
-    authRepository: AuthRepository,
-    repository: TechnicianRepository,
-    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
-    onNavigateBack: () -> Unit
-) {
-    when (authState) {
-        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
-        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
-        is AuthState.ProfileError -> IssueScreen(
-            title = "Profile unavailable",
-            message = authState.message,
-            onSignOut = authRepository::signOut
-        )
-        is AuthState.SignedIn -> {
-            val user = authState.user
-            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
-                AdminServiceCategoryManagementScreen(
-                    adminUser = user,
-                    repository = repository,
-                    onNavigateBack = onNavigateBack,
-                    onSignOut = authRepository::signOut
-                )
-            } else {
-                IssueScreen(
-                    title = "Administrator access required",
-                    message = "An active administrator account is required to manage service categories.",
-                    onSignOut = authRepository::signOut
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminTechnicianVerificationDestination(
-    authState: AuthState,
-    authRepository: AuthRepository,
-    repository: TechnicianRepository,
-    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
-    onNavigateBack: () -> Unit
-) {
-    when (authState) {
-        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
-        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
-        is AuthState.ProfileError -> IssueScreen(
-            title = "Profile unavailable",
-            message = authState.message,
-            onSignOut = authRepository::signOut
-        )
-        is AuthState.SignedIn -> {
-            val user = authState.user
-            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
-                AdminTechnicianVerificationScreen(
-                    adminUser = user,
-                    repository = repository,
-                    onNavigateBack = onNavigateBack,
-                    onSignOut = authRepository::signOut
-                )
-            } else {
-                IssueScreen(
-                    title = "Administrator access required",
-                    message = "An active administrator account is required to review technician verification.",
-                    onSignOut = authRepository::signOut
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminUserManagementDestination(
-    authState: AuthState,
-    authRepository: AuthRepository,
-    repository: TechnicianRepository,
-    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
-    onNavigateBack: () -> Unit
-) {
-    when (authState) {
-        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
-        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
-        is AuthState.ProfileError -> IssueScreen(
-            title = "Profile unavailable",
-            message = authState.message,
-            onSignOut = authRepository::signOut
-        )
-        is AuthState.SignedIn -> {
-            val user = authState.user
-            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
-                AdminUserManagementScreen(
-                    adminUser = user,
-                    repository = repository,
-                    onNavigateBack = onNavigateBack,
-                    onSignOut = authRepository::signOut
-                )
-            } else {
-                IssueScreen(
-                    title = "Administrator access required",
-                    message = "An active administrator account is required to manage users.",
-                    onSignOut = authRepository::signOut
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminAccountDestination(
-    authState: AuthState,
-    authRepository: AuthRepository,
-    repository: TechnicianRepository,
-    callbacks: Triple<() -> Unit, () -> Unit, () -> Unit>,
-    onNavigateBack: () -> Unit
-) {
-    when (authState) {
-        AuthState.Loading -> FullScreenLoadingState(message = "Checking administrator access…")
-        AuthState.SignedOut -> StartScreen(authState, authRepository, callbacks)
-        is AuthState.ProfileError -> IssueScreen(
-            title = "Profile unavailable",
-            message = authState.message,
-            onSignOut = authRepository::signOut
-        )
-        is AuthState.SignedIn -> {
-            val user = authState.user
-            if (user.role == UserRole.ADMIN && user.accountStatus == AccountStatus.ACTIVE) {
-                AdminProfileScreen(
-                    adminUser = user,
-                    authRepository = authRepository,
-                    technicianRepository = repository,
-                    onNavigateBack = onNavigateBack,
-                    onSignOut = authRepository::signOut
-                )
-            } else {
-                IssueScreen(
-                    title = "Administrator access required",
-                    message = "An active administrator account is required to view account settings.",
-                    onSignOut = authRepository::signOut
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun TechnicianHomeShell(
     user: User,
     repository: TechnicianRepository,
     authRepository: AuthRepository,
     onEditTechnicianProfile: () -> Unit,
     onManageVerification: () -> Unit,
-    onSignOut: () -> Unit,
-    onOpenStandaloneAvailability: () -> Unit,
-    onOpenStandalonePortfolio: () -> Unit
+    onSignOut: () -> Unit
 ) {
     val tabNavController = rememberNavController()
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    val tabs = remember {
-        listOf(
-            BottomNavTab(
-                route = TechnicianTabRoute.Dashboard,
-                label = "Dashboard",
-                selectedIcon = Icons.Rounded.Dashboard,
-                unselectedIcon = Icons.Outlined.Dashboard
-            ),
-            BottomNavTab(
-                route = TechnicianTabRoute.Availability,
-                label = "Schedule",
-                selectedIcon = Icons.Rounded.Schedule,
-                unselectedIcon = Icons.Outlined.Schedule
-            ),
-            BottomNavTab(
-                route = TechnicianTabRoute.Portfolio,
-                label = "Portfolio",
-                selectedIcon = Icons.Rounded.PhotoLibrary,
-                unselectedIcon = Icons.Outlined.PhotoLibrary
-            ),
-            BottomNavTab(
-                route = TechnicianTabRoute.Account,
-                label = "Account",
-                selectedIcon = Icons.Rounded.Person,
-                unselectedIcon = Icons.Outlined.Person
-            )
+    val tabs = listOf(
+        BottomNavTab(
+            route = TechnicianTabRoute.Dashboard,
+            label = stringResource(R.string.dashboard),
+            selectedIcon = Icons.Rounded.Dashboard,
+            unselectedIcon = Icons.Outlined.Dashboard
+        ),
+        BottomNavTab(
+            route = TechnicianTabRoute.Availability,
+            label = stringResource(R.string.schedule),
+            selectedIcon = Icons.Rounded.Schedule,
+            unselectedIcon = Icons.Outlined.Schedule
+        ),
+        BottomNavTab(
+            route = TechnicianTabRoute.Portfolio,
+            label = stringResource(R.string.portfolio),
+            selectedIcon = Icons.Rounded.PhotoLibrary,
+            unselectedIcon = Icons.Outlined.PhotoLibrary
+        ),
+        BottomNavTab(
+            route = TechnicianTabRoute.Notifications,
+            label = "Alerts",
+            selectedIcon = Icons.Rounded.Notifications,
+            unselectedIcon = Icons.Outlined.Notifications
+        ),
+        BottomNavTab(
+            route = TechnicianTabRoute.Account,
+            label = stringResource(R.string.profile),
+            selectedIcon = Icons.Rounded.Person,
+            unselectedIcon = Icons.Outlined.Person
         )
-    }
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -856,11 +606,7 @@ private fun TechnicianHomeShell(
                     user = user,
                     repository = repository,
                     onEditProfile = onEditTechnicianProfile,
-                    onHome = {
-                        if (!tabNavController.popBackStack()) {
-                            onOpenStandaloneAvailability()
-                        }
-                    },
+                    onHome = { navigateToTab(tabNavController, TechnicianTabRoute.Dashboard) },
                     onSignOut = onSignOut,
                     embeddedInBottomNav = true
                 )
@@ -869,13 +615,16 @@ private fun TechnicianHomeShell(
                 TechnicianPortfolioScreen(
                     user = user,
                     repository = repository,
-                    onHome = {
-                        if (!tabNavController.popBackStack()) {
-                            onOpenStandalonePortfolio()
-                        }
-                    },
+                    onHome = { navigateToTab(tabNavController, TechnicianTabRoute.Dashboard) },
                     onSignOut = onSignOut,
                     embeddedInBottomNav = true
+                )
+            }
+            composable(TechnicianTabRoute.Notifications) {
+                NotificationScreen(
+                    user = user,
+                    repository = repository,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
             composable(TechnicianTabRoute.Account) {
@@ -954,34 +703,44 @@ private fun CustomerHomeShell(
 
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val selectedTabRoute = if (currentRoute == CustomerTabRoute.DirectoryWithCategory) {
-        CustomerTabRoute.Explore
-    } else {
-        currentRoute
+    val selectedTabRoute = when {
+        currentRoute?.startsWith(CustomerTabRoute.Explore) == true -> CustomerTabRoute.Explore
+        currentRoute?.startsWith(CustomerTabRoute.Home) == true -> CustomerTabRoute.Home
+        currentRoute?.startsWith(CustomerTabRoute.Favorites) == true -> CustomerTabRoute.Favorites
+        currentRoute?.startsWith(CustomerTabRoute.Profile) == true -> CustomerTabRoute.Profile
+        else -> currentRoute
     }
 
-    val tabs = remember {
-        listOf(
-            BottomNavTab(
-                route = CustomerTabRoute.Explore,
-                label = "Explore",
-                selectedIcon = Icons.Rounded.Explore,
-                unselectedIcon = Icons.Outlined.Explore
-            ),
-            BottomNavTab(
-                route = CustomerTabRoute.Favorites,
-                label = "Favorites",
-                selectedIcon = Icons.Rounded.Favorite,
-                unselectedIcon = Icons.Outlined.FavoriteBorder
-            ),
-            BottomNavTab(
-                route = CustomerTabRoute.Account,
-                label = "Account",
-                selectedIcon = Icons.Rounded.Person,
-                unselectedIcon = Icons.Outlined.Person
-            )
+    val homeLabel = stringResource(R.string.home)
+    val exploreLabel = stringResource(R.string.find_technician)
+    val favoritesLabel = stringResource(R.string.favorites)
+    val profileLabel = stringResource(R.string.profile)
+    val tabs = listOf(
+        BottomNavTab(
+            route = CustomerTabRoute.Home,
+            label = homeLabel,
+            selectedIcon = Icons.Rounded.Home,
+            unselectedIcon = Icons.Outlined.Home
+        ),
+        BottomNavTab(
+            route = CustomerTabRoute.Explore,
+            label = exploreLabel,
+            selectedIcon = Icons.Rounded.Explore,
+            unselectedIcon = Icons.Outlined.Explore
+        ),
+        BottomNavTab(
+            route = CustomerTabRoute.Favorites,
+            label = favoritesLabel,
+            selectedIcon = Icons.Rounded.Favorite,
+            unselectedIcon = Icons.Outlined.FavoriteBorder
+        ),
+        BottomNavTab(
+            route = CustomerTabRoute.Profile,
+            label = profileLabel,
+            selectedIcon = Icons.Rounded.Person,
+            unselectedIcon = Icons.Outlined.Person
         )
-    }
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -996,30 +755,30 @@ private fun CustomerHomeShell(
     ) { innerPadding ->
         NavHost(
             navController = tabNavController,
-            startDestination = CustomerTabRoute.Explore,
+            startDestination = CustomerTabRoute.Home,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             enterTransition = { fadeIn(tween(180)) },
             exitTransition = { fadeOut(tween(140)) }
         ) {
-            composable(CustomerTabRoute.Explore) {
+            composable(CustomerTabRoute.Home) {
                 CustomerHomeScreen(
                     user = user,
                     repository = repository,
                     onCategorySelected = { category ->
                         tabNavController.navigate(
-                            "${CustomerTabRoute.Directory}?${CustomerTabRoute.CategoryIdArgument}=${Uri.encode(category.id)}"
+                            "${CustomerTabRoute.Explore}?${CustomerTabRoute.CategoryIdArgument}=${Uri.encode(category.id)}"
                         )
                     },
                     onBrowseAllTechnicians = {
-                        tabNavController.navigate(CustomerTabRoute.Directory)
+                        tabNavController.navigate(CustomerTabRoute.Explore)
                     },
                     onSignOut = onSignOut
                 )
             }
             composable(
-                route = CustomerTabRoute.DirectoryWithCategory,
+                route = CustomerTabRoute.ExploreWithCategory,
                 arguments = listOf(
                     navArgument(CustomerTabRoute.CategoryIdArgument) {
                         type = NavType.StringType
@@ -1039,7 +798,7 @@ private fun CustomerHomeShell(
                     initialCategoryId = entry.arguments?.getString(
                         CustomerTabRoute.CategoryIdArgument
                     ),
-                    onNavigateBack = { tabNavController.popBackStack() }
+                    onNavigateBack = null
                 )
             }
             composable(CustomerTabRoute.Favorites) {
@@ -1055,7 +814,7 @@ private fun CustomerHomeShell(
                     onToggleFavorite = toggleFavorite
                 )
             }
-            composable(CustomerTabRoute.Account) {
+            composable(CustomerTabRoute.Profile) {
                 AccountProfileScreen(
                     user = user,
                     repository = repository,

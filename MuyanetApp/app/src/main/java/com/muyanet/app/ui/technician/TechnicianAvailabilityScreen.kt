@@ -13,18 +13,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -57,7 +61,6 @@ import com.muyanet.app.ui.components.FeedbackMessage
 import com.muyanet.app.ui.components.FeedbackType
 import com.muyanet.app.ui.components.LoadingIndicator
 import com.muyanet.app.ui.components.MuyaNetCard
-import com.muyanet.app.ui.components.MuyaNetTopBar
 import com.muyanet.app.ui.components.SectionHeader
 import com.muyanet.app.ui.components.StatusBadge
 import com.muyanet.app.ui.components.badgeTone
@@ -118,8 +121,8 @@ fun TechnicianAvailabilityScreen(
         reloadProfile()
     }
 
-    val availabilityStatus = AvailabilityStatus.values()
-        .first { it.name == availabilityStatusName }
+    val availabilityStatus = AvailabilityStatus.entries
+        .firstOrNull { it.name == availabilityStatusName } ?: AvailabilityStatus.OFF_DUTY
     val scheduleForSave = selectedWorkingDays.mapNotNull { dayName ->
         val day = WorkingDay.values().firstOrNull { it.name == dayName }
             ?: return@mapNotNull null
@@ -144,11 +147,55 @@ fun TechnicianAvailabilityScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        MuyaNetTopBar(
-            title = "Availability & Hours",
-            subtitle = "Let customers know when you can take work",
-            onNavigateBack = if (embeddedInBottomNav) null else onHome
-        )
+        // Brand header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = if (embeddedInBottomNav) 20.dp else 12.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!embeddedInBottomNav) {
+                    IconButton(
+                        onClick = onHome,
+                        enabled = !isSaving
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Availability",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Manage your schedule and working hours",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(
+                onClick = { scope.launch { reloadProfile() } },
+                enabled = !isLoading && !isSaving
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh availability"
+                )
+            }
+        }
 
         Column(
             modifier = Modifier

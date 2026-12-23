@@ -19,7 +19,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.TechnicianReview
 import com.muyanet.app.data.model.User
@@ -49,6 +51,8 @@ fun ReviewModerationSection(
     var actionMessage by remember(user.uid) { mutableStateOf<Pair<String, FeedbackType>?>(null) }
     var processingReviewId by remember(user.uid) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val approvedMessage = stringResource(R.string.review_approved_published)
+    val rejectedMessage = stringResource(R.string.review_rejected)
 
     suspend fun loadQueue() {
         isLoading = true
@@ -76,9 +80,9 @@ fun ReviewModerationSection(
             pendingReviews = pendingReviews.filterNot { it.reviewId == review.reviewId }
             actionMessage = (
                 if (decision == ReviewModerationStatus.APPROVED) {
-                    "Review approved and published."
+                    approvedMessage
                 } else {
-                    "Review rejected."
+                    rejectedMessage
                 }
                 ) to FeedbackType.SUCCESS
         } catch (error: CancellationException) {
@@ -96,23 +100,25 @@ fun ReviewModerationSection(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionHeader(
-            title = "Review moderation",
-            subtitle = "Approve or reject customer reviews before they appear publicly.",
-            actionText = if (isLoading) null else "Refresh",
+            title = stringResource(R.string.review_moderation),
+            subtitle = stringResource(R.string.review_moderation_subtitle),
+            actionText = if (isLoading) null else stringResource(R.string.refresh),
             onActionClick = { scope.launch { loadQueue() } }
         )
         actionMessage?.let { (message, type) ->
             FeedbackMessage(message = message, type = type)
         }
         when {
-            isLoading -> LoadingIndicator(message = "Loading reviews for moderation…")
+            isLoading -> LoadingIndicator(
+                message = stringResource(R.string.loading_reviews_for_moderation)
+            )
             loadingError != null -> FeedbackMessage(
                 message = loadingError!!,
                 type = FeedbackType.ERROR
             )
             pendingReviews.isEmpty() -> EmptyStateView(
-                title = "No reviews to moderate",
-                message = "New customer submissions will appear here.",
+                title = stringResource(R.string.no_reviews_to_moderate),
+                message = stringResource(R.string.new_reviews_appear_here),
                 icon = Icons.Rounded.Star
             )
             else -> pendingReviews.forEach { review ->
@@ -150,7 +156,7 @@ private fun PendingReviewCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Customer ${review.customerUid}",
+                text = stringResource(R.string.customer_uid_format, review.customerUid),
                 style = MaterialTheme.typography.titleSmall
             )
             Surface(
@@ -166,7 +172,7 @@ private fun PendingReviewCard(
             }
         }
         Text(
-            text = "Technician ${review.technicianUid}",
+            text = stringResource(R.string.technician_uid_format, review.technicianUid),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -177,7 +183,7 @@ private fun PendingReviewCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = review.comment ?: "No written feedback",
+            text = review.comment ?: stringResource(R.string.no_written_feedback),
             style = MaterialTheme.typography.bodyMedium
         )
         Row(
@@ -185,14 +191,22 @@ private fun PendingReviewCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CustomOutlinedButton(
-                text = if (isProcessing) "Working…" else "Reject",
+                text = if (isProcessing) {
+                    stringResource(R.string.working)
+                } else {
+                    stringResource(R.string.reject)
+                },
                 onClick = onReject,
                 enabled = actionsEnabled,
                 isDestructive = true,
                 modifier = Modifier.weight(1f)
             )
             CustomButton(
-                text = if (isProcessing) "Working…" else "Approve",
+                text = if (isProcessing) {
+                    stringResource(R.string.working)
+                } else {
+                    stringResource(R.string.approve)
+                },
                 onClick = onApprove,
                 enabled = actionsEnabled,
                 loading = isProcessing,

@@ -57,17 +57,6 @@ fun TechnicianDirectoryFilterSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = "Clear all",
-                style = MaterialTheme.typography.labelLarge,
-                color = BrandPrimary,
-                modifier = Modifier.padding(top = 4.dp)
-                    .let { mod ->
-                        mod.then(
-                            Modifier.padding(0.dp) // clickable applied via Surface elsewhere; keep simple
-                        )
-                    }
-            )
         }
 
         if (categories.isNotEmpty()) {

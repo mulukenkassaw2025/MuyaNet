@@ -17,9 +17,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.ui.components.CustomTextField
 
@@ -38,7 +42,7 @@ internal fun AuthPersonalDetailsFields(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "Personal details",
+            stringResource(R.string.personal_details),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold
@@ -46,41 +50,54 @@ internal fun AuthPersonalDetailsFields(
         CustomTextField(
             value = displayName,
             onValueChange = onDisplayNameChange,
-            label = "Full name",
+            label = stringResource(R.string.full_name),
             leadingIcon = Icons.Rounded.Person,
-            enabled = enabled
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Next
+            )
         )
         CustomTextField(
             value = phoneNumber,
             onValueChange = onPhoneNumberChange,
-            label = "Phone number",
+            label = stringResource(R.string.phone_number),
             placeholder = "+251 9XX XXX XXX",
             leadingIcon = Icons.Rounded.Phone,
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Next
+            )
         )
         CustomTextField(
             value = city,
             onValueChange = onCityChange,
-            label = "City",
+            label = stringResource(R.string.city),
             leadingIcon = Icons.Rounded.LocationCity,
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Next
+            )
         )
         CustomTextField(
             value = address,
             onValueChange = onAddressChange,
-            label = if (role == UserRole.TECHNICIAN) "Service address" else "Home address",
+            label = if (role == UserRole.TECHNICIAN) stringResource(R.string.service_address) else stringResource(R.string.home_address),
             leadingIcon = Icons.Rounded.Home,
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Next
+            )
         )
         HorizontalDivider(
             modifier = Modifier.padding(top = 6.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
         )
         Text(
-            "Account credentials",
+            stringResource(R.string.account_credentials),
             modifier = Modifier.padding(top = 2.dp),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
@@ -107,29 +124,41 @@ internal fun AuthAccountDetailsFields(
         CustomTextField(
             value = email,
             onValueChange = onEmailChange,
-            label = "Email address",
+            label = stringResource(R.string.email_address),
             leadingIcon = Icons.Rounded.Email,
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                autoCorrectEnabled = false,
+                imeAction = if (mode == AuthMode.PASSWORD_RESET) ImeAction.Done else ImeAction.Next
+            )
         )
         if (mode != AuthMode.PASSWORD_RESET) {
             CustomTextField(
                 value = password,
                 onValueChange = onPasswordChange,
-                label = "Password",
+                label = stringResource(R.string.password),
                 leadingIcon = Icons.Rounded.Lock,
                 enabled = enabled,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = if (mode == AuthMode.REGISTER) ImeAction.Next else ImeAction.Done
+                ),
                 isPasswordField = true
             )
             if (mode == AuthMode.REGISTER) {
                 CustomTextField(
                     value = confirmPassword,
                     onValueChange = onConfirmPasswordChange,
-                    label = "Confirm password",
+                    label = stringResource(R.string.confirm_password_label),
                     leadingIcon = Icons.Rounded.Lock,
                     enabled = enabled,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done
+                    ),
                     isPasswordField = true
                 )
             }

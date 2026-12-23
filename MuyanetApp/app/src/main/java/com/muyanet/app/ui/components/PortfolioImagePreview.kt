@@ -2,6 +2,7 @@ package com.muyanet.app.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +36,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URL
+
+private object PortfolioBitmapCache {
+    private val cache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun get(key: String): Bitmap? = cache.get(key)
+    fun put(key: String, bitmap: Bitmap) {
+        if (bitmap.byteCount <= cache.maxSize() / 4) {
+            cache.put(key, bitmap)
+        }
+    }
+}
 
 @Composable
 fun PortfolioImagePreview(
@@ -43,19 +59,30 @@ fun PortfolioImagePreview(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(14.dp),
     contentScale: ContentScale = ContentScale.Crop,
+    maxDimension: Int = MAX_PREVIEW_DIMENSION,
     onClick: (() -> Unit)? = null
 ) {
+    val cacheKey = "$downloadUrl@$maxDimension"
     val preview = produceState<Pair<Bitmap?, Boolean>>(
-        initialValue = null to false,
-        key1 = downloadUrl
+        initialValue = PortfolioBitmapCache.get(cacheKey) to false,
+        key1 = cacheKey
     ) {
+        PortfolioBitmapCache.get(cacheKey)?.let { cached ->
+            value = cached to false
+            return@produceState
+        }
+        value = null to false
         value = withContext(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
             try {
-                val connection = URL(downloadUrl).openConnection().apply {
+                connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = IMAGE_REQUEST_TIMEOUT_MILLIS
                     readTimeout = IMAGE_REQUEST_TIMEOUT_MILLIS
                 }
-                val bytes = connection.getInputStream().use(::readBoundedImage)
+                if (connection.responseCode !in 200..299) {
+                    return@withContext null to true
+                }
+                val bytes = connection.inputStream.use(::readBoundedImage)
                     ?: return@withContext null to true
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -64,8 +91,8 @@ fun PortfolioImagePreview(
                 }
                 var sampleSize = 1
                 while (sampleSize < MAX_SAMPLE_SIZE &&
-                    (bounds.outWidth / sampleSize > MAX_PREVIEW_DIMENSION ||
-                        bounds.outHeight / sampleSize > MAX_PREVIEW_DIMENSION)
+                    (bounds.outWidth / sampleSize > maxDimension ||
+                        bounds.outHeight / sampleSize > maxDimension)
                 ) {
                     sampleSize *= 2
                 }
@@ -75,6 +102,9 @@ fun PortfolioImagePreview(
                     bytes.size,
                     BitmapFactory.Options().apply { inSampleSize = sampleSize }
                 )
+                if (bitmap != null) {
+                    PortfolioBitmapCache.put(cacheKey, bitmap)
+                }
                 bitmap to (bitmap == null)
             } catch (error: CancellationException) {
                 throw error
@@ -82,17 +112,22 @@ fun PortfolioImagePreview(
                 null to true
             } catch (_: SecurityException) {
                 null to true
+            } catch (_: IllegalArgumentException) {
+                null to true
+            } finally {
+                connection?.disconnect()
             }
         }
     }
 
     val (bitmap, failed) = preview.value
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
         modifier = modifier
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .then(
-                if (onClick != null && bitmap != null) {
+                if (onClick != null && imageBitmap != null) {
                     Modifier.clickable(onClick = onClick)
                 } else {
                     Modifier
@@ -101,8 +136,8 @@ fun PortfolioImagePreview(
         contentAlignment = Alignment.Center
     ) {
         when {
-            bitmap != null -> Image(
-                bitmap = bitmap.asImageBitmap(),
+            imageBitmap != null -> Image(
+                bitmap = imageBitmap,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale

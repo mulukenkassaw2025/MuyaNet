@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material3.HorizontalDivider
@@ -40,8 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.repository.AuthOperationException
 import com.muyanet.app.data.repository.AuthRepository
@@ -64,6 +65,7 @@ fun AuthEntryScreen(
     onRegisterCustomer: () -> Unit,
     onRegisterTechnician: () -> Unit
 ) {
+    val currentLanguage = com.muyanet.app.ui.language.LocalAppLanguage.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -75,6 +77,13 @@ fun AuthEntryScreen(
         contentAlignment = Alignment.Center
     )
     {
+        com.muyanet.app.ui.language.LanguageSelectorButton(
+            currentLanguage = currentLanguage,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp)
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -85,16 +94,15 @@ fun AuthEntryScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             AuthHeader(
-                title = "MuyaNet",
-                subtitle = "Find verified local technicians or grow your service business in your community.",
+                title = stringResource(R.string.app_name),
+                subtitle = stringResource(R.string.auth_welcome_subtitle),
                 showBrandMark = true
             )
 
             MuyaNetCard(contentPadding = 20.dp) {
                 CustomButton(
-                    text = "Sign in to your account",
+                    text = stringResource(R.string.sign_in_to_account),
                     onClick = onSignIn,
-//                    leadingIcon = Icons.AutoMirrored.Rounded.Login,
                     fullWidth = true
                 )
 
@@ -110,7 +118,7 @@ fun AuthEntryScreen(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
                     Text(
-                        text = "CREATE ACCOUNT",
+                        text = stringResource(R.string.create_account),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -122,14 +130,14 @@ fun AuthEntryScreen(
 
                 RoleOptionCard(
                     icon = Icons.Rounded.PersonSearch,
-                    title = "Register as a Customer",
-                    description = "Browse technicians",
+                    title = stringResource(R.string.register_as_customer),
+                    description = stringResource(R.string.browse_technicians),
                     onClick = onRegisterCustomer
                 )
                 RoleOptionCard(
                     icon = Icons.Rounded.Build,
-                    title = "Register as a Technician",
-                    description = "Showcase your services",
+                    title = stringResource(R.string.register_as_technician),
+                    description = stringResource(R.string.showcase_services),
                     onClick = onRegisterTechnician
                 )
             }
@@ -203,36 +211,42 @@ fun AuthFormScreen(
     onNavigate: (AuthMode, UserRole?) -> Unit,
     onBack: () -> Unit
 ) {
-    var displayName by rememberSaveable { mutableStateOf("") }
-    var phoneNumber by rememberSaveable { mutableStateOf("") }
-    var city by rememberSaveable { mutableStateOf("") }
-    var address by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var displayName by rememberSaveable(mode, role) { mutableStateOf("") }
+    var phoneNumber by rememberSaveable(mode, role) { mutableStateOf("") }
+    var city by rememberSaveable(mode, role) { mutableStateOf("") }
+    var address by rememberSaveable(mode, role) { mutableStateOf("") }
+    var email by rememberSaveable(mode, role) { mutableStateOf("") }
+    var password by remember(mode, role) { mutableStateOf("") }
+    var confirmPassword by remember(mode, role) { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
-    var feedback by remember { mutableStateOf<Pair<String, FeedbackType>?>(null) }
+    var feedback by remember(mode, role) { mutableStateOf<Pair<String, FeedbackType>?>(null) }
     val scope = rememberCoroutineScope()
 
     val title = when (mode) {
-        AuthMode.SIGN_IN -> "Welcome back"
-        AuthMode.REGISTER -> "Create your account"
-        AuthMode.PASSWORD_RESET -> "Reset password"
+        AuthMode.SIGN_IN -> stringResource(R.string.welcome_back)
+        AuthMode.REGISTER -> stringResource(R.string.create_account)
+        AuthMode.PASSWORD_RESET -> stringResource(R.string.reset_password)
     }
     val subtitle = when (mode) {
-        AuthMode.SIGN_IN -> "Sign in with your MuyaNet email and password."
+        AuthMode.SIGN_IN -> stringResource(R.string.sign_in_email_password_subtitle)
         AuthMode.REGISTER -> if (role == UserRole.TECHNICIAN) {
-            "Join MuyaNet and connect with customers in your area."
+            stringResource(R.string.tech_registration_subtitle)
         } else {
-            "Set up your customer account to discover trusted technicians."
+            stringResource(R.string.customer_registration_subtitle)
         }
-        AuthMode.PASSWORD_RESET -> "We'll email you a secure link to reset your password."
+        AuthMode.PASSWORD_RESET -> stringResource(R.string.password_reset_subtitle)
     }
     val badgeText = when {
-        mode == AuthMode.REGISTER && role == UserRole.TECHNICIAN -> "TECHNICIAN ACCOUNT"
-        mode == AuthMode.REGISTER && role == UserRole.CUSTOMER -> "CUSTOMER ACCOUNT"
+        mode == AuthMode.REGISTER && role == UserRole.TECHNICIAN -> stringResource(R.string.technician_account_badge)
+        mode == AuthMode.REGISTER && role == UserRole.CUSTOMER -> stringResource(R.string.customer_account_badge)
         else -> null
     }
+
+    val pwMismatchMsg = stringResource(R.string.passwords_do_not_match)
+    val chooseRoleMsg = stringResource(R.string.choose_account_type)
+    val resetSentMsg = stringResource(R.string.password_reset_sent)
+    val genericErrorMsg = stringResource(R.string.error_generic)
+    val backDesc = stringResource(R.string.back)
 
     Box(
         modifier = Modifier
@@ -261,7 +275,7 @@ fun AuthFormScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back"
+                        contentDescription = backDesc
                     )
                 }
             }
@@ -307,7 +321,7 @@ fun AuthFormScreen(
                     )
                     if (mode == AuthMode.REGISTER && role == UserRole.TECHNICIAN) {
                         FeedbackMessage(
-                            message = "Technician accounts start in pending review until verification and profile setup are completed.",
+                            message = stringResource(R.string.technician_pending_review_notice),
                             type = FeedbackType.INFO
                         )
                     }
@@ -317,9 +331,9 @@ fun AuthFormScreen(
                     Spacer(Modifier.height(2.dp))
                     CustomButton(
                         text = when (mode) {
-                            AuthMode.SIGN_IN -> "Sign in"
-                            AuthMode.REGISTER -> "Create account"
-                            AuthMode.PASSWORD_RESET -> "Send reset link"
+                            AuthMode.SIGN_IN -> stringResource(R.string.sign_in)
+                            AuthMode.REGISTER -> stringResource(R.string.create_account)
+                            AuthMode.PASSWORD_RESET -> stringResource(R.string.send_reset_link)
                         },
                         onClick = {
                             scope.launch {
@@ -330,10 +344,10 @@ fun AuthFormScreen(
                                         AuthMode.SIGN_IN -> authRepository.signIn(email, password)
                                         AuthMode.REGISTER -> {
                                             if (password != confirmPassword) {
-                                                throw AuthOperationException("Passwords do not match.")
+                                                throw AuthOperationException(pwMismatchMsg)
                                             }
                                             val registrationRole = role
-                                                ?: throw AuthOperationException("Choose an account type.")
+                                                ?: throw AuthOperationException(chooseRoleMsg)
                                             authRepository.register(
                                                 displayName = displayName,
                                                 email = email,
@@ -346,16 +360,13 @@ fun AuthFormScreen(
                                         }
                                         AuthMode.PASSWORD_RESET -> {
                                             authRepository.sendPasswordResetEmail(email)
-                                            feedback =
-                                                "If an account exists for this email, a reset link has been sent." to
-                                                    FeedbackType.SUCCESS
+                                            feedback = resetSentMsg to FeedbackType.SUCCESS
                                         }
                                     }
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
-                                    feedback =
-                                        (error.message ?: "Please try again.") to FeedbackType.ERROR
+                                    feedback = (error.message ?: genericErrorMsg) to FeedbackType.ERROR
                                 } finally {
                                     isLoading = false
                                 }
@@ -369,8 +380,7 @@ fun AuthFormScreen(
                 AuthModeNavigation(
                     mode = mode,
                     isLoading = isLoading,
-                    onNavigate = onNavigate,
-                    onBack = onBack
+                    onNavigate = onNavigate
                 )
             }
         }

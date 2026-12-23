@@ -5,6 +5,8 @@ import com.muyanet.app.data.model.MAX_PORTFOLIO_IMAGE_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.AccountStatus
+import com.muyanet.app.data.model.AppNotification
+import com.muyanet.app.data.model.NotificationType
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
 import com.muyanet.app.data.model.ReviewModerationStatus
@@ -41,6 +43,39 @@ object UserFirestoreMapper {
         "createdAt" to user.createdAtMillis?.toTimestamp(),
         "updatedAt" to user.updatedAtMillis?.toTimestamp()
     )
+
+    fun toFirestoreMap(notification: AppNotification): Map<String, Any?> = mapOf(
+        "notificationId" to notification.notificationId,
+        "recipientUid" to notification.recipientUid,
+        "title" to notification.title,
+        "message" to notification.message,
+        "type" to notification.type.name,
+        "createdAt" to notification.createdAtMillis.toTimestamp(),
+        "isRead" to notification.isRead
+    )
+
+    fun notificationFromFirestore(
+        notificationId: String,
+        data: Map<String, Any?>
+    ): AppNotification? {
+        val recipientUid = (data["recipientUid"] as? String)?.takeIf(String::isNotBlank) ?: return null
+        val title = (data["title"] as? String)?.takeIf(String::isNotBlank) ?: return null
+        val message = (data["message"] as? String)?.takeIf(String::isNotBlank) ?: return null
+        val typeName = data["type"] as? String ?: NotificationType.GENERAL.name
+        val type = NotificationType.entries.firstOrNull { it.name == typeName } ?: NotificationType.GENERAL
+        val createdAtMillis = data["createdAt"].toEpochMillis() ?: System.currentTimeMillis()
+        val isRead = data["isRead"] as? Boolean ?: false
+
+        return AppNotification(
+            notificationId = notificationId,
+            recipientUid = recipientUid,
+            title = title,
+            message = message,
+            type = type,
+            createdAtMillis = createdAtMillis,
+            isRead = isRead
+        )
+    }
 
     fun userFromFirestore(data: Map<String, Any?>): User? {
         val uid = (data["uid"] as? String)?.takeIf { it.isNotBlank() } ?: return null
@@ -85,7 +120,7 @@ object UserFirestoreMapper {
         "skills" to profile.skills,
         "yearsExperience" to profile.yearsExperience,
         "serviceArea" to profile.serviceArea?.let {
-            mapOf("city" to it.city, "kebele" to it.kebele)
+            mapOf("city" to it.city, "address" to it.address, "kebele" to it.address)
         },
         "phoneNumber" to profile.phoneNumber,
         "telegramUsername" to profile.telegramUsername,
@@ -102,14 +137,14 @@ object UserFirestoreMapper {
     fun technicianProfileFromFirestore(data: Map<String, Any?>): TechnicianProfile? {
         val uid = (data["uid"] as? String)?.takeIf { it.isNotBlank() } ?: return null
         val serviceCategoryIds = data["serviceCategoryIds"].stringListValue() ?: return null
-        val skills = data["skills"].stringListValue() ?: return null
+        val skills = data["skills"].stringListValue() ?: emptyList()
         val serviceArea = when (val value = data["serviceArea"]) {
             null -> null
             is String -> ServiceArea(city = value)
             is Map<*, *> -> {
                 val city = value["city"] as? String ?: return null
-                val kebele = value["kebele"] as? String ?: return null
-                ServiceArea(city = city, kebele = kebele)
+                val address = (value["address"] as? String) ?: (value["kebele"] as? String) ?: return null
+                ServiceArea(city = city, address = address)
             }
             else -> return null
         }

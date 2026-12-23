@@ -27,6 +27,8 @@ import com.muyanet.app.data.model.MAX_REVIEW_COMMENT_LENGTH
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENTS
 import com.muyanet.app.data.model.MAX_VERIFICATION_DOCUMENT_SIZE_BYTES
 import com.muyanet.app.data.model.MAX_VERIFICATION_REJECTION_REASON_LENGTH
+import com.muyanet.app.data.model.AppNotification
+import com.muyanet.app.data.model.NotificationType
 import com.muyanet.app.data.model.ReviewModerationStatus
 import com.muyanet.app.data.model.SUPPORTED_PORTFOLIO_IMAGE_TYPES
 import com.muyanet.app.data.model.SUPPORTED_VERIFICATION_DOCUMENT_TYPES
@@ -804,7 +806,7 @@ class TechnicianRepository(
 
         val reference = customerReviewReference(user.uid, technicianUid)
         return try {
-            firestore.runTransaction { transaction ->
+            val reviewResult = firestore.runTransaction { transaction ->
                 val snapshot = transaction.get(reference)
                 val now = System.currentTimeMillis()
                 if (snapshot.exists()) {
@@ -856,6 +858,12 @@ class TechnicianRepository(
                     review
                 }
             }.await()
+            notifyAllAdmins(
+                "New Customer Review",
+                "A new customer review has been submitted for moderation.",
+                NotificationType.ADMIN_ALERT
+            )
+            return reviewResult
         } catch (error: CancellationException) {
             throw error
         } catch (error: TechnicianOperationException) {
@@ -943,6 +951,9 @@ class TechnicianRepository(
                     )
                 )
                 .await()
+            val title = if (decision == ReviewModerationStatus.APPROVED) "Review Approved" else "Review Rejected"
+            val message = if (decision == ReviewModerationStatus.APPROVED) "A review on your profile has been approved." else "A review on your profile was rejected."
+            sendNotification(review.technicianUid, title, message, NotificationType.REVIEW_MODERATION)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -1056,7 +1067,7 @@ class TechnicianRepository(
             null
         }
         return try {
-            firestore.runTransaction { transaction ->
+            val reviewResult = firestore.runTransaction { transaction ->
                 val document = transaction.get(requestReference)
                 val request = document.data?.let(
                     UserFirestoreMapper::verificationRequestFromFirestore
@@ -1080,13 +1091,29 @@ class TechnicianRepository(
                         "reviewedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                request.copy(
+                val updatedRequest = request.copy(
                     status = decision,
                     rejectionReason = reviewReason,
                     reviewedByUid = adminUser.uid,
                     reviewedAtMillis = reviewedAtMillis
                 )
+                transaction.set(requestReference, UserFirestoreMapper.toFirestoreMap(updatedRequest))
+
+                val profileRef = firestore.collection(TECHNICIAN_PROFILES_COLLECTION).document(request.technicianUid)
+                val profileDoc = transaction.get(profileRef)
+                val profile = profileDoc.data?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                val userDoc = transaction.get(firestore.collection(USERS_COLLECTION).document(request.technicianUid))
+                val isAccountActive = userDoc.getString("accountStatus") == AccountStatus.ACTIVE.name
+
+                val isDiscoverable = decision == VerificationStatus.APPROVED && isAccountActive && (profile?.isComplete == true)
+                transaction.update(profileRef, "isDiscoverable", isDiscoverable)
+
+                updatedRequest
             }.await()
+            val title = if (decision == VerificationStatus.APPROVED) "Verification Approved" else "Verification Rejected"
+            val message = if (decision == VerificationStatus.APPROVED) "Your verification submission has been approved." else "Your verification submission was rejected. Reason: ${reviewReason ?: "None provided"}"
+            sendNotification(reviewResult.technicianUid, title, message, NotificationType.VERIFICATION_UPDATE)
+            return reviewResult
         } catch (error: CancellationException) {
             throw error
         } catch (error: TechnicianOperationException) {
@@ -1219,13 +1246,25 @@ class TechnicianRepository(
 
         val accountReference = firestore.collection(USERS_COLLECTION).document(targetUid)
         try {
+            val accountDoc = accountReference.get().await()
+            val role = accountDoc.getString("role")
+            if (role == UserRole.TECHNICIAN.name && newStatus == AccountStatus.ACTIVE) {
+                val verificationDocs = firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+                    .whereEqualTo("technicianUid", targetUid)
+                    .get()
+                    .await()
+                if (verificationDocs.isEmpty) {
+                    throw TechnicianOperationException("A technician must submit at least one verification document before the administrator can approve them.")
+                }
+            }
+
             firestore.runTransaction { transaction ->
                 val account = transaction.get(accountReference)
                 if (!account.exists()) {
                     throw TechnicianOperationException("The selected account no longer exists.")
                 }
-                val role = account.getString("role")
-                if (role != UserRole.CUSTOMER.name && role != UserRole.TECHNICIAN.name) {
+                val currentRole = account.getString("role")
+                if (currentRole != UserRole.CUSTOMER.name && currentRole != UserRole.TECHNICIAN.name) {
                     throw TechnicianOperationException(
                         "Only customer and technician accounts can be managed here."
                     )
@@ -1264,22 +1303,18 @@ class TechnicianRepository(
                     )
                 )
 
-                // When activating a technician, make them discoverable.
-                // When deactivating, hide them from the directory.
-                if (role == UserRole.TECHNICIAN.name) {
-                    val profileReference = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
-                        .document(targetUid)
-                    val profileSnapshot = transaction.get(profileReference)
-                    if (profileSnapshot.exists()) {
-                        val discoverable = newStatus == AccountStatus.ACTIVE
-                        transaction.update(
-                            profileReference,
-                            mapOf("isDiscoverable" to discoverable)
-                        )
-                    }
+                if (currentRole == UserRole.TECHNICIAN.name) {
+                    val profileRef = firestore.collection(TECHNICIAN_PROFILES_COLLECTION).document(targetUid)
+                    val profileDoc = transaction.get(profileRef)
+                    val profile = profileDoc.data?.let(UserFirestoreMapper::technicianProfileFromFirestore)
+                    val isDiscoverable = newStatus == AccountStatus.ACTIVE && (profile?.isComplete == true)
+                    transaction.update(profileRef, "isDiscoverable", isDiscoverable)
                 }
                 true
             }.await()
+            val title = if (newStatus == AccountStatus.ACTIVE) "Account Approved" else "Account Status Updated"
+            val message = if (newStatus == AccountStatus.ACTIVE) "Your account has been approved and is now active." else "Your account status has been updated to ${newStatus.name.lowercase()}."
+            sendNotification(targetUid, title, message, NotificationType.ACCOUNT_APPROVAL)
         } catch (error: CancellationException) {
             throw error
         } catch (error: TechnicianOperationException) {
@@ -1374,19 +1409,21 @@ class TechnicianRepository(
                 val verificationActivities = async { loadRecentVerificationActivities() }
                 val reviewActivities = async { loadRecentReviewActivities() }
 
+                val rawActivities = (
+                    accountActivities.await() +
+                        verificationActivities.await() +
+                        reviewActivities.await()
+                    )
+                    .sortedByDescending(AdminPlatformActivity::occurredAtMillis)
+                    .take(ADMIN_DASHBOARD_ACTIVITY_LIMIT)
+
                 AdminDashboardStats(
                     registeredCustomers = customerCount.await(),
                     registeredTechnicians = technicianCount.await(),
                     approvedTechnicians = approvedTechnicianCount.await(),
                     pendingVerificationSubmissions = pendingVerificationCount.await(),
                     suspendedOrDeactivatedAccounts = suspendedAccountCount.await(),
-                    recentActivities = (
-                        accountActivities.await() +
-                            verificationActivities.await() +
-                            reviewActivities.await()
-                        )
-                        .sortedByDescending(AdminPlatformActivity::occurredAtMillis)
-                        .take(ADMIN_DASHBOARD_ACTIVITY_LIMIT)
+                    recentActivities = rawActivities
                 )
             }
         } catch (error: CancellationException) {
@@ -1396,6 +1433,24 @@ class TechnicianRepository(
         } catch (error: Exception) {
             throw TechnicianOperationException(error.toTechnicianMessage(), error)
         }
+    }
+
+    suspend fun loadAdminUserDisplayNames(
+        adminUser: User,
+        uids: Collection<String>
+    ): Map<String, String> {
+        requireAdminSession(adminUser)
+        return resolveUserDisplayNames(uids)
+    }
+
+    private suspend fun resolveUserDisplayNames(uids: Collection<String>): Map<String, String> {
+        val uniqueUids = uids.filter(String::isNotBlank).distinct()
+        if (uniqueUids.isEmpty()) return emptyMap()
+        return runCatching {
+            loadAdminDocuments(USERS_COLLECTION, uniqueUids)
+                .mapValues { (_, doc) -> doc.getString("displayName")?.trim().orEmpty() }
+                .filterValues(String::isNotEmpty)
+        }.getOrDefault(emptyMap())
     }
 
     private suspend fun loadRecentAccountActivities(): List<AdminPlatformActivity> =
@@ -1423,71 +1478,81 @@ class TechnicianRepository(
                 )
             }
 
-    private suspend fun loadRecentVerificationActivities(): List<AdminPlatformActivity> =
-        firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
+    private suspend fun loadRecentVerificationActivities(): List<AdminPlatformActivity> {
+        val documents = firestore.collection(VERIFICATION_REQUESTS_COLLECTION)
             .orderBy("submittedAt", Query.Direction.DESCENDING)
             .limit(ADMIN_DASHBOARD_ACTIVITY_LIMIT.toLong())
             .get()
             .await()
             .documents
-            .mapNotNull { document ->
-                val status = document.getString("status") ?: return@mapNotNull null
-                val verificationType = document.getString("verificationType")
-                    ?.lowercase()
-                    ?.replace('_', ' ')
-                    ?: return@mapNotNull null
-                val technicianUid = document.getString("technicianUid")
-                    ?.takeIf(String::isNotBlank)
-                    ?: return@mapNotNull null
-                val submittedAt = document.getTimestamp("submittedAt")?.toDate()?.time
-                    ?: return@mapNotNull null
-                val occurredAt = document.getTimestamp("reviewedAt")?.toDate()?.time
-                    ?: submittedAt
-                val title = when (status) {
-                    VerificationStatus.PENDING.name -> "Verification submitted"
-                    VerificationStatus.APPROVED.name -> "Verification approved"
-                    VerificationStatus.REJECTED.name -> "Verification rejected"
-                    else -> return@mapNotNull null
-                }
-                AdminPlatformActivity(
-                    id = "verification:${document.id}",
-                    type = AdminActivityType.VERIFICATION,
-                    title = title,
-                    description = "${verificationType.replaceFirstChar(Char::uppercase)} · Technician $technicianUid",
-                    occurredAtMillis = occurredAt
-                )
+        val namesByUid = resolveUserDisplayNames(
+            documents.mapNotNull { it.getString("technicianUid") }
+        )
+        return documents.mapNotNull { document ->
+            val status = document.getString("status") ?: return@mapNotNull null
+            val verificationType = document.getString("verificationType")
+                ?.lowercase()
+                ?.replace('_', ' ')
+                ?: return@mapNotNull null
+            val technicianUid = document.getString("technicianUid")
+                ?.takeIf(String::isNotBlank)
+                ?: return@mapNotNull null
+            val technicianName = namesByUid[technicianUid] ?: "Technician"
+            val submittedAt = document.getTimestamp("submittedAt")?.toDate()?.time
+                ?: return@mapNotNull null
+            val occurredAt = document.getTimestamp("reviewedAt")?.toDate()?.time
+                ?: submittedAt
+            val title = when (status) {
+                VerificationStatus.PENDING.name -> "Verification submitted"
+                VerificationStatus.APPROVED.name -> "Verification approved"
+                VerificationStatus.REJECTED.name -> "Verification rejected"
+                else -> return@mapNotNull null
             }
+            AdminPlatformActivity(
+                id = "verification:${document.id}",
+                type = AdminActivityType.VERIFICATION,
+                title = title,
+                description = "${verificationType.replaceFirstChar(Char::uppercase)} · $technicianName",
+                occurredAtMillis = occurredAt
+            )
+        }
+    }
 
-    private suspend fun loadRecentReviewActivities(): List<AdminPlatformActivity> =
-        firestore.collection(REVIEWS_COLLECTION)
+    private suspend fun loadRecentReviewActivities(): List<AdminPlatformActivity> {
+        val documents = firestore.collection(REVIEWS_COLLECTION)
             .orderBy("updatedAt", Query.Direction.DESCENDING)
             .limit(ADMIN_DASHBOARD_ACTIVITY_LIMIT.toLong())
             .get()
             .await()
             .documents
-            .mapNotNull { document ->
-                val status = document.getString("moderationStatus")
-                    ?: return@mapNotNull null
-                val technicianUid = document.getString("technicianUid")
-                    ?.takeIf(String::isNotBlank)
-                    ?: return@mapNotNull null
-                val timestamp = document.getTimestamp("updatedAt")?.toDate()?.time
-                    ?: return@mapNotNull null
-                val title = when (status) {
-                    ReviewModerationStatus.PENDING.name -> "Review submitted"
-                    ReviewModerationStatus.APPROVED.name -> "Review approved"
-                    ReviewModerationStatus.REJECTED.name -> "Review rejected"
-                    else -> return@mapNotNull null
-                }
-                val rating = document.getLong("rating")?.let { " · $it/5" }.orEmpty()
-                AdminPlatformActivity(
-                    id = "review:${document.id}",
-                    type = AdminActivityType.REVIEW,
-                    title = title,
-                    description = "Technician $technicianUid$rating",
-                    occurredAtMillis = timestamp
-                )
+        val namesByUid = resolveUserDisplayNames(
+            documents.mapNotNull { it.getString("technicianUid") }
+        )
+        return documents.mapNotNull { document ->
+            val status = document.getString("moderationStatus")
+                ?: return@mapNotNull null
+            val technicianUid = document.getString("technicianUid")
+                ?.takeIf(String::isNotBlank)
+                ?: return@mapNotNull null
+            val technicianName = namesByUid[technicianUid] ?: "Technician"
+            val timestamp = document.getTimestamp("updatedAt")?.toDate()?.time
+                ?: return@mapNotNull null
+            val title = when (status) {
+                ReviewModerationStatus.PENDING.name -> "Review submitted"
+                ReviewModerationStatus.APPROVED.name -> "Review approved"
+                ReviewModerationStatus.REJECTED.name -> "Review rejected"
+                else -> return@mapNotNull null
             }
+            val rating = document.getLong("rating")?.let { " · $it/5" }.orEmpty()
+            AdminPlatformActivity(
+                id = "review:${document.id}",
+                type = AdminActivityType.REVIEW,
+                title = title,
+                description = "$technicianName$rating",
+                occurredAtMillis = timestamp
+            )
+        }
+    }
 
     private suspend fun Query.serverCount(): Long =
         count().get(AggregateSource.SERVER).await().count
@@ -1798,6 +1863,11 @@ class TechnicianRepository(
                 submittedAtMillis = System.currentTimeMillis()
             )
             requestDocument.set(UserFirestoreMapper.toFirestoreMap(request)).await()
+            notifyAllAdmins(
+                "New Verification Request",
+                "A technician submitted a ${type.displayName.lowercase()} verification request.",
+                NotificationType.ADMIN_ALERT
+            )
             return request
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
@@ -1876,12 +1946,11 @@ class TechnicianRepository(
     suspend fun saveProfile(
         user: User,
         fullName: String,
-        biography: String,
+        biography: String?,
         serviceCategoryIds: List<String>,
-        skills: List<String>,
         yearsExperience: Int,
         city: String,
-        kebele: String,
+        address: String,
         phoneNumber: String,
         telegramUsername: String,
         availabilityStatus: AvailabilityStatus,
@@ -1890,13 +1959,10 @@ class TechnicianRepository(
     ): TechnicianProfile {
         requireTechnicianSession(user)
         val name = fullName.trim()
-        val description = biography.trim()
+        val description = biography?.trim()?.takeIf { it.isNotEmpty() }
         val categories = serviceCategoryIds.map(String::trim).filter(String::isNotEmpty).distinct()
-        val normalizedSkills = skills.map(String::trim)
-            .filter(String::isNotEmpty)
-            .distinctBy { it.lowercase() }
         val serviceCity = city.trim()
-        val serviceKebele = kebele.trim()
+        val serviceAddress = address.trim()
         val phoneInput = phoneNumber.trim()
         val telegram = telegramUsername.trim().removePrefix("@")
         val schedule = workingHours.sortedBy { it.dayOfWeek.ordinal }
@@ -1919,14 +1985,12 @@ class TechnicianRepository(
                 "Choose valid working hours for each selected day. Available or Busy technicians need at least one working day."
             )
         }
-        if (name.isEmpty() || description.isEmpty() || categories.isEmpty() ||
-            categories.size > MAX_PROFILE_ITEMS || normalizedSkills.isEmpty() ||
-            normalizedSkills.size > MAX_PROFILE_ITEMS ||
-            normalizedSkills.any { it.length > MAX_SKILL_LENGTH } ||
-            yearsExperience < 0 || serviceCity.isEmpty() || serviceKebele.isEmpty()
+        if (name.isEmpty() || categories.isEmpty() ||
+            categories.size > MAX_PROFILE_ITEMS ||
+            yearsExperience < 0 || serviceCity.isEmpty() || serviceAddress.isEmpty()
         ) {
             throw TechnicianOperationException(
-                "Enter your full name, description, services, skills, city, and Kebele before saving."
+                "Enter your full name, services, city, and address before saving."
             )
         }
 
@@ -1942,9 +2006,9 @@ class TechnicianRepository(
                 photoUrl = photoUrl,
                 biography = description,
                 serviceCategoryIds = categories,
-                skills = normalizedSkills,
+                skills = emptyList(),
                 yearsExperience = yearsExperience,
-                serviceArea = ServiceArea(city = serviceCity, kebele = serviceKebele),
+                serviceArea = ServiceArea(city = serviceCity, address = serviceAddress),
                 phoneNumber = phone,
                 telegramUsername = telegram.ifEmpty { null },
                 availabilityStatus = availabilityStatus,
@@ -1953,6 +2017,10 @@ class TechnicianRepository(
             val updatedAt = com.google.firebase.Timestamp.now()
             val profileReference = firestore.collection(TECHNICIAN_PROFILES_COLLECTION)
                 .document(user.uid)
+            val userDoc = firestore.collection(USERS_COLLECTION).document(user.uid).get().await()
+            val isAccountActive = userDoc.getString("accountStatus") == AccountStatus.ACTIVE.name
+            val isDiscoverable = isAccountActive && profile.isComplete
+
             firestore.runTransaction { transaction ->
                 val existingProfile = transaction.get(profileReference)
                 val existingCategoryIds = (
@@ -1978,8 +2046,10 @@ class TechnicianRepository(
                 }
                 transaction.set(
                     profileReference,
-                    UserFirestoreMapper.toFirestoreMap(profile),
-                    SetOptions.merge()
+                    UserFirestoreMapper.toFirestoreMap(profile) + mapOf(
+                        "isDiscoverable" to isDiscoverable,
+                        "updatedAt" to updatedAt
+                    )
                 )
                 transaction.update(
                     firestore.collection(USERS_COLLECTION).document(user.uid),
@@ -2111,6 +2181,8 @@ class TechnicianRepository(
                 "Firestore denied this request. Check the deployed Firestore rules."
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
                 "Your session expired. Sign in again to continue."
+            FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
+                "Firestore rejected this request (INVALID_ARGUMENT). Check account details and try again."
             else -> "Firestore could not complete this request (${code.name}). Please try again."
         }
         is FirebaseFunctionsException -> when (code) {
@@ -2127,8 +2199,82 @@ class TechnicianRepository(
         else -> "Something went wrong while completing the technician operation. Please try again."
     }
 
+    suspend fun loadNotifications(user: User): List<AppNotification> {
+        requireAuthenticatedSession(user)
+        return try {
+            val query = firestore.collection(NOTIFICATIONS_COLLECTION)
+                .whereEqualTo("recipientUid", user.uid)
+                .get()
+                .await()
+            query.documents.mapNotNull { doc ->
+                doc.data?.let { UserFirestoreMapper.notificationFromFirestore(doc.id, it) }
+            }.sortedByDescending(AppNotification::createdAtMillis)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun markNotificationAsRead(user: User, notificationId: String) {
+        requireAuthenticatedSession(user)
+        if (notificationId.isBlank()) return
+        try {
+            firestore.collection(NOTIFICATIONS_COLLECTION)
+                .document(notificationId)
+                .update("isRead", true)
+                .await()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {}
+    }
+
+    suspend fun sendNotification(
+        recipientUid: String,
+        title: String,
+        message: String,
+        type: NotificationType
+    ) {
+        if (recipientUid.isBlank() || title.isBlank() || message.isBlank()) return
+        try {
+            val notificationId = firestore.collection(NOTIFICATIONS_COLLECTION).document().id
+            val notification = AppNotification(
+                notificationId = notificationId,
+                recipientUid = recipientUid,
+                title = title,
+                message = message,
+                type = type,
+                createdAtMillis = System.currentTimeMillis(),
+                isRead = false
+            )
+            firestore.collection(NOTIFICATIONS_COLLECTION)
+                .document(notificationId)
+                .set(UserFirestoreMapper.toFirestoreMap(notification))
+                .await()
+        } catch (_: Exception) {}
+    }
+
+    suspend fun notifyAllAdmins(
+        title: String,
+        message: String,
+        type: NotificationType
+    ) {
+        try {
+            val admins = firestore.collection(USERS_COLLECTION)
+                .whereEqualTo("role", UserRole.ADMIN.name)
+                .whereEqualTo("accountStatus", AccountStatus.ACTIVE.name)
+                .get()
+                .await()
+                .documents
+            admins.forEach { doc ->
+                sendNotification(doc.id, title, message, type)
+            }
+        } catch (_: Exception) {}
+    }
+
     private companion object {
         const val USERS_COLLECTION = "users"
+        const val NOTIFICATIONS_COLLECTION = "notifications"
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
         const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
         const val REVIEWS_COLLECTION = "reviews"

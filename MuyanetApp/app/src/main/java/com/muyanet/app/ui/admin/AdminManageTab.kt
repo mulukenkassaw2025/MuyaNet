@@ -30,8 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -120,13 +122,13 @@ private fun AdminManageMenuScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Manage",
+                    text = stringResource(R.string.manage),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = BrandPrimary
                 )
                 Text(
-                    text = "Platform administration tools",
+                    text = stringResource(R.string.platform_admin_tools),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -134,35 +136,35 @@ private fun AdminManageMenuScreen(
         }
 
         // Section: Users
-        ManageSectionLabel("Users & Accounts")
+        ManageSectionLabel(stringResource(R.string.users_accounts_section))
         ManageMenuCard(
             icon = Icons.Rounded.People,
-            title = "User Management",
-            description = "Search, filter and manage customer and technician accounts. Activate or deactivate access.",
+            title = stringResource(R.string.user_management),
+            description = stringResource(R.string.manage_users_description),
             onClick = onOpenUsers
         )
 
         // Section: Technicians
-        ManageSectionLabel("Technician Quality")
+        ManageSectionLabel(stringResource(R.string.technician_quality_section))
         ManageMenuCard(
             icon = Icons.Rounded.VerifiedUser,
-            title = "Technician Verification",
-            description = "Review submitted identity and professional documents. Approve or reject verification requests.",
+            title = stringResource(R.string.technician_verification),
+            description = stringResource(R.string.manage_verification_description),
             onClick = onOpenVerification
         )
         ManageMenuCard(
             icon = Icons.Rounded.Star,
-            title = "Review Moderation",
-            description = "Approve or reject customer reviews before they appear on technician profiles.",
+            title = stringResource(R.string.review_moderation),
+            description = stringResource(R.string.manage_reviews_description),
             onClick = onOpenReviews
         )
 
         // Section: Content
-        ManageSectionLabel("Platform Content")
+        ManageSectionLabel(stringResource(R.string.platform_content_section))
         ManageMenuCard(
             icon = Icons.Rounded.Build,
-            title = "Service Categories",
-            description = "Create, edit, and activate service categories that customers and technicians use.",
+            title = stringResource(R.string.service_categories),
+            description = stringResource(R.string.manage_categories_description),
             onClick = onOpenCategories
         )
     }

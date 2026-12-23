@@ -24,6 +24,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+import com.muyanet.app.ui.theme.StatusInfo
+import com.muyanet.app.ui.theme.StatusInfoContainer
+import com.muyanet.app.ui.theme.StatusSuccess
+import com.muyanet.app.ui.theme.StatusSuccessContainer
+
 enum class FeedbackType {
     ERROR,
     SUCCESS,
@@ -45,14 +50,14 @@ fun FeedbackMessage(
             "Something needs attention"
         )
         FeedbackType.SUCCESS -> Quadruple(
-            colors.secondaryContainer,
-            colors.onSecondaryContainer,
+            StatusSuccessContainer,
+            StatusSuccess,
             Icons.Rounded.CheckCircle,
             "Done"
         )
         FeedbackType.INFO -> Quadruple(
-            colors.primaryContainer,
-            colors.onPrimaryContainer,
+            StatusInfoContainer,
+            StatusInfo,
             Icons.Rounded.Info,
             "Note"
         )

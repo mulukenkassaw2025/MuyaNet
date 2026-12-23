@@ -193,31 +193,37 @@ fun MuyaNetCard(
     contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cardModifier = modifier
-        .fillMaxWidth()
-        .then(
-            if (onClick != null) {
-                Modifier
-                    .clip(MaterialTheme.shapes.large)
-                    .clickable(onClick = onClick)
-            } else {
-                Modifier
-            }
-        )
-
-    Surface(
-        modifier = cardModifier,
-        shape = MaterialTheme.shapes.large,
-        color = containerColor,
-        tonalElevation = 0.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content
-        )
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = containerColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, borderColor)
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = containerColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, borderColor)
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content
+            )
+        }
     }
 }
 
@@ -241,7 +247,7 @@ fun StatusBadge(
         BadgeTone.SUCCESS -> StatusSuccessContainer to StatusSuccess
         BadgeTone.WARNING -> StatusWarningContainer to StatusWarning
         BadgeTone.ERROR -> StatusErrorContainer to StatusError
-        BadgeTone.INFO -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+        BadgeTone.INFO -> com.muyanet.app.ui.theme.StatusInfoContainer to com.muyanet.app.ui.theme.StatusInfo
         BadgeTone.NEUTRAL -> StatusNeutralContainer to StatusNeutral
     }
 
@@ -598,6 +604,19 @@ fun StatTile(
     }
 }
 
+private object AvatarBitmapCache {
+    private val cache = object : android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun get(key: String): Bitmap? = cache.get(key)
+    fun put(key: String, bitmap: Bitmap) {
+        if (bitmap.byteCount <= cache.maxSize() / 4) {
+            cache.put(key, bitmap)
+        }
+    }
+}
+
 @Composable
 fun UserAvatar(
     displayName: String?,
@@ -608,32 +627,69 @@ fun UserAvatar(
     statusDotColor: Color? = null
 ) {
     val context = LocalContext.current
+    val cacheKey = uri?.toString() ?: photoUrl.orEmpty()
     val preview by produceState<Bitmap?>(
-        initialValue = null,
-        key1 = uri,
-        key2 = photoUrl
+        initialValue = if (cacheKey.isBlank()) null else AvatarBitmapCache.get(cacheKey),
+        key1 = cacheKey
     ) {
-        value = if (uri == null && photoUrl.isNullOrBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                try {
-                    val stream = if (uri != null) {
-                        context.contentResolver.openInputStream(uri)
-                    } else {
-                        URL(photoUrl!!).openConnection().apply {
-                            connectTimeout = 15_000
-                            readTimeout = 15_000
-                        }.getInputStream()
+        if (cacheKey.isBlank()) {
+            value = null
+            return@produceState
+        }
+        AvatarBitmapCache.get(cacheKey)?.let { cached ->
+            value = cached
+            return@produceState
+        }
+        value = null
+        value = withContext(Dispatchers.IO) {
+            var connection: java.net.HttpURLConnection? = null
+            try {
+                val stream = if (uri != null) {
+                    context.contentResolver.openInputStream(uri)
+                } else {
+                    connection = (URL(photoUrl!!).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 15_000
                     }
-                    stream?.use { BitmapFactory.decodeStream(it) }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: IOException) {
-                    null
-                } catch (_: SecurityException) {
-                    null
+                    if (connection.responseCode !in 200..299) return@withContext null
+                    connection.inputStream
                 }
+                val bytes = stream?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > 5 * 1024 * 1024) return@withContext null
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                } ?: return@withContext null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > 256 || bounds.outHeight / sampleSize > 256) {
+                    sampleSize *= 2
+                }
+                BitmapFactory.decodeByteArray(
+                    bytes,
+                    0,
+                    bytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                )?.also { AvatarBitmapCache.put(cacheKey, it) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } finally {
+                connection?.disconnect()
             }
         }
     }

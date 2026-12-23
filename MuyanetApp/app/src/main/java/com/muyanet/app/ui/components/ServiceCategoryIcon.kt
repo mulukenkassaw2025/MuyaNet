@@ -26,10 +26,19 @@ private val CategoryIconMappings: List<Pair<List<String>, Int>> = listOf(
     listOf("applianc", "fridge", "washer", "stove", "oven", "tv", "electronic") to R.drawable.ic_category_appliance,
     listOf("mason", "construct", "tile", "tiling", "roof", "brick", "concrete", "renovat") to R.drawable.ic_category_masonry,
     listOf("auto", "car", "mechanic", "vehicle", "motor") to R.drawable.ic_category_automotive,
-    listOf("it", "tech", "comput", "network", "wifi", "phone", "dish", "satellite") to R.drawable.ic_category_it,
     listOf("secur", "lock", "cctv", "camera", "alarm", "gate", "weld", "metal") to R.drawable.ic_category_security,
+    listOf("it", "tech", "comput", "network", "wifi", "phone", "dish", "satellite") to R.drawable.ic_category_it,
     listOf("garden", "lawn", "landscap", "plant", "pest") to R.drawable.ic_category_gardening
 )
+
+private val WordBoundaryKeywords = setOf("it", "ac", "car", "tv", "vent", "heat", "gate")
+
+private fun matchesKeyword(candidate: String, keyword: String): Boolean =
+    if (keyword in WordBoundaryKeywords) {
+        Regex("""(^|[^a-z0-9])${Regex.escape(keyword)}([^a-z0-9]|$)""").containsMatchIn(candidate)
+    } else {
+        candidate.contains(keyword)
+    }
 
 @DrawableRes
 fun serviceCategoryIconRes(category: ServiceCategory): Int {
@@ -40,7 +49,7 @@ fun serviceCategoryIconRes(category: ServiceCategory): Int {
     )
     for (candidate in candidates) {
         val match = CategoryIconMappings.firstOrNull { (keywords, _) ->
-            keywords.any { keyword -> candidate.contains(keyword) }
+            keywords.any { keyword -> matchesKeyword(candidate, keyword) }
         }
         if (match != null) return match.second
     }

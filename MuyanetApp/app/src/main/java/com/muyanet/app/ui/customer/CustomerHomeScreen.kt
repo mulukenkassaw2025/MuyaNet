@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,10 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.muyanet.app.R
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.repository.TechnicianRepository
@@ -137,12 +140,12 @@ fun CustomerHomeScreen(
     )
 }
 
-private fun greetingForHour(): String {
+private fun greetingForHour(): Int {
     return when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-        in 5..11 -> "Good Morning"
-        in 12..17 -> "Good Afternoon"
-        in 18..21 -> "Good Evening"
-        else -> "Good Night"
+        in 5..11 -> R.string.good_morning
+        in 12..17 -> R.string.good_afternoon
+        in 18..21 -> R.string.good_evening
+        else -> R.string.good_night
     }
 }
 
@@ -177,7 +180,8 @@ fun CustomerHomeContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -197,21 +201,26 @@ fun CustomerHomeContent(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = greetingForHour(),
+                            text = stringResource(greetingForHour()),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !isRefreshing && categoryState !is CustomerHomeCategoryState.Loading
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Refresh",
-                        tint = MaterialTheme.colorScheme.onSurface
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.muyanet.app.ui.language.LanguageSelectorButton(
+                        currentLanguage = com.muyanet.app.ui.language.LocalAppLanguage.current
                     )
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !isRefreshing && categoryState !is CustomerHomeCategoryState.Loading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
@@ -237,16 +246,22 @@ fun CustomerHomeContent(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muyanet",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.labelLarge,
                             color = BrandPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Your Gateway to\nTrusted Technicians",
+                            text = stringResource(R.string.muyanet_tagline),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             lineHeight = MaterialTheme.typography.headlineMedium.fontSize * 1.2
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        CustomButton(
+                            text = stringResource(R.string.find_technician),
+                            onClick = onBrowseAllTechnicians,
+                            fullWidth = true
                         )
                     }
                 }
@@ -255,7 +270,7 @@ fun CustomerHomeContent(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Services",
+                            text = stringResource(R.string.services),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -265,16 +280,26 @@ fun CustomerHomeContent(
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = {
                                 Text(
-                                    "find services",
+                                    stringResource(R.string.find_services),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
                             trailingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchQueryChange("") }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             },
                             shape = RoundedCornerShape(50.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -356,32 +381,6 @@ fun CustomerHomeContent(
                     }
                 }
 
-                // Recent section placeholder header
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Recent",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                // Recent tiles (placeholder — 3 empty tiles)
-                items(3) {
-                    Box(
-                        modifier = Modifier
-                            .height(90.dp)
-                    ) {
-                        Card(
-                            modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        ) {}
-                    }
-                }
-
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Spacer(Modifier.height(16.dp))
                 }
@@ -443,7 +442,7 @@ private val PreviewCategories = listOf(
 private fun CustomerHomeContentPreview() {
     MuyaNetTheme {
         CustomerHomeContent(
-            displayName = "Abebe Kebde",
+            displayName = "Abebe Kebede",
             photoUrl = null,
             categoryState = CustomerHomeCategoryState.Content(PreviewCategories),
             isRefreshing = false,
