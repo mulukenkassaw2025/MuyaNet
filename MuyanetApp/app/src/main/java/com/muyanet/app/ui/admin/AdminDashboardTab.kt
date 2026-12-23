@@ -42,6 +42,8 @@ import com.muyanet.app.data.model.AdminPlatformActivity
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
 import com.muyanet.app.data.repository.TechnicianRepository
+import com.muyanet.app.ui.language.LanguageSelectorButton
+import com.muyanet.app.ui.language.LocalAppLanguage
 import com.muyanet.app.ui.components.CustomButton
 import com.muyanet.app.ui.components.EmptyStateView
 import com.muyanet.app.ui.components.FeedbackMessage
@@ -153,6 +155,10 @@ fun AdminDashboardTab(
                             )
                         }
                     }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LanguageSelectorButton(
+                        currentLanguage = LocalAppLanguage.current
+                    )
                     IconButton(
                         onClick = { scope.launch { load(true) } },
                         enabled = !isRefreshing && state !is AdminDashboardTabState.Loading
@@ -162,6 +168,7 @@ fun AdminDashboardTab(
                             contentDescription = "Refresh"
                         )
                     }
+                }
                 }
             }
 

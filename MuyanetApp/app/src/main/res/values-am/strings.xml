@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ሙያኔት</string>
+
+    <!-- Language -->
+    <string name="lang_english">Eng</string>
+    <string name="lang_amharic">አማ</string>
+
+    <!-- Auth -->
+    <string name="sign_in">ግባ</string>
+    <string name="sign_up">ተመዝገብ</string>
+    <string name="sign_out">ውጣ</string>
+    <string name="email">ኢሜይል</string>
+    <string name="password">የይለፍ ቃል</string>
+    <string name="full_name">ሙሉ ስም</string>
+    <string name="phone_number">ስልክ ቁጥር</string>
+    <string name="city">ከተማ</string>
+    <string name="address">አድራሻ</string>
+    <string name="register_as_customer">እንደ ደንበኛ ተመዝገብ</string>
+    <string name="register_as_technician">እንደ ቴክኒሻን ተመዝገብ</string>
+    <string name="forgot_password">የይለፍ ቃልዎን ረሱ?</string>
+    <string name="reset_password">የይለፍ ቃል ዳግም አስጀምር</string>
+    <string name="welcome_back">እንኳን ደህና ተመለሱ</string>
+    <string name="create_account">መለያ ፍጠር</string>
+
+    <!-- Home -->
+    <string name="home">ዋና ገጽ</string>
+    <string name="favorites">ተወዳጆች</string>
+    <string name="profile">መገለጫ</string>
+    <string name="manage">አስተዳድር</string>
+    <string name="dashboard">ዳሽቦርድ</string>
+    <string name="schedule">መርሃ ግብር</string>
+    <string name="portfolio">ፖርትፎሊዮ</string>
+
+    <!-- Customer home -->
+    <string name="muyanet_tagline">ወደ ታማኝ ቴክኒሻኖች\nበር</string>
+    <string name="services">አገልግሎቶች</string>
+    <string name="find_services">አገልግሎት ፈልግ</string>
+    <string name="recent">የቅርብ ጊዜ</string>
+    <string name="good_morning">እንደምን አደሩ</string>
+    <string name="good_afternoon">እንደምን ዋሉ</string>
+    <string name="good_evening">እንደምን ዋሉ</string>
+    <string name="good_night">መልካም ሌሊት</string>
+
+    <!-- Directory -->
+    <string name="explore_trusted_technicians">ታማኝ ቴክኒሻኖቻችንን\nያስሱ</string>
+    <string name="find_technician">ቴክኒሻን ፈልግ</string>
+    <string name="location">አካባቢ</string>
+    <string name="filter">ማጣሪያ</string>
+    <string name="view_profile">መገለጫ ይመልከቱ</string>
+    <string name="available">ዝግጁ</string>
+    <string name="busy">ተጠምዶ</string>
+    <string name="off_duty">ስራ ላይ የለም</string>
+    <string name="no_ratings_yet">ምንም ደረጃ የለም</string>
+    <string name="reviews">ግምገማዎች</string>
+    <string name="call_now">አሁን ደውሉ</string>
+    <string name="experience_and_skills">ልምድ እና ክህሎት</string>
+    <string name="contacts">ዕውቂያዎች</string>
+
+    <!-- Favorites -->
+    <string name="explore_favorite_technicians">ተወዳጅ ቴክኒሻኖቻችሁን\nያስሱ</string>
+
+    <!-- Profile -->
+    <string name="manage_profile_settings">መገለጫዎን እና ቅንብሮችን ያስተዳድሩ</string>
+    <string name="account_info">የመለያ መረጃ</string>
+    <string name="change_password">የይለፍ ቃል ቀይር</string>
+    <string name="current_password">የአሁን የይለፍ ቃል</string>
+    <string name="new_password">አዲስ የይለፍ ቃል</string>
+    <string name="confirm_password">አዲስ የይለፍ ቃል አረጋግጥ</string>
+
+    <!-- Admin -->
+    <string name="platform_overview">የስርዓት ገጽታ</string>
+    <string name="platform_admin_tools">የስርዓት አስተዳደር መሳሪያዎች</string>
+    <string name="user_management">የተጠቃሚ አስተዳደር</string>
+    <string name="technician_verification">የቴክኒሻን ማረጋገጫ</string>
+    <string name="review_moderation">ግምገማ አስተዳደር</string>
+    <string name="service_categories">የአገልግሎት ምድቦች</string>
+    <string name="approve_account">መለያ አፅድቅ</string>
+    <string name="deactivate_account">መለያ አቦዝን</string>
+    <string name="reactivate_account">መለያ ዳግም አንቃ</string>
+
+    <!-- General -->
+    <string name="loading">እየጫነ ነው…</string>
+    <string name="refresh">አድስ</string>
+    <string name="save">አስቀምጥ</string>
+    <string name="cancel">ሰርዝ</string>
+    <string name="confirm">አረጋግጥ</string>
+    <string name="delete">ሰርዝ</string>
+    <string name="edit">አስተካክል</string>
+    <string name="retry">እንደገና ሞክር</string>
+    <string name="no_results">ምንም ውጤት አልተገኘም</string>
+    <string name="error_generic">ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።</string>
+
+    <!-- Additional Auth, Tech, Admin strings -->
+    <string name="auth_welcome_subtitle">የተረጋገጡ የሀገር ውስጥ ቴክኒሻኖችን ያግኙ ወይም በሰፈሮ ማህበረሰብ ውስጥ የንግድ ስራዎን ያሳድጉ።</string>
+    <string name="sign_in_to_account">ወደ መለያዎ ይግቡ</string>
+    <string name="browse_technicians">ቴክኒሻኖችን ያስሱ</string>
+    <string name="showcase_services">አገልግሎቶችዎን ያሳዩ</string>
+    <string name="sign_in_email_password_subtitle">በሙያኔት ኢሜይልዎ እና የይለፍ ቃልዎ ይግቡ።</string>
+    <string name="tech_registration_subtitle">ሙያኔትን ይቀላቀሉ እና በአካባቢዎ ካሉ ደንበኞች ጋር ይገናኙ።</string>
+    <string name="customer_registration_subtitle">ታማኝ ቴክኒሻኖችን ለማግኘት የደንበኛ መለያዎን ያዘጋጁ።</string>
+    <string name="password_reset_subtitle">የይለፍ ቃልዎን እንደገና ለማስጀመር ደህንነቱ የተጠበቀ አገናኝ በኢሜይል እንልክልዎታለን።</string>
+    <string name="technician_account_badge">የቴክኒሻን መለያ</string>
+    <string name="customer_account_badge">የደንበኛ መለያ</string>
+    <string name="personal_details">የግል መረጃ</string>
+    <string name="service_address">የአገልግሎት አድራሻ</string>
+    <string name="home_address">የቤት አድራሻ</string>
+    <string name="account_credentials">የመለያ ምስክርነቶች</string>
+    <string name="email_address">የኢሜይል አድራሻ</string>
+    <string name="confirm_password_label">የይለፍ ቃል ያረጋግጡ</string>
+    <string name="technician_pending_review_notice">የቴክኒሻን መለያዎች ማረጋገጫ እና መገለጫ ማዋቀር እስኪጠናቀቅ ድረስ በመጠባበቅ ላይ ይቆያሉ።</string>
+    <string name="send_reset_link">የዳግም ማስጀመሪያ አገናኝ ላክ</string>
+    <string name="new_to_muyanet">ሙያኔት አዲስ ነዎት?</string>
+    <string name="create_customer_account">የደንበኛ መለያ ፍጠር</string>
+    <string name="register_as_technician_action">እንደ ቴክኒሻን ተመዝገብ</string>
+    <string name="already_have_account">አንድ መለያ አለዎት?</string>
+    <string name="back_to_sign_in">ወደ መግቢያ ተመለስ</string>
+    <string name="password_reset_sent">ለዚህ ኢሜይል መለያ ካለ፣ የዳግም ማስጀመሪያ አገናኝ ተልኳል።</string>
+
+    <string name="refresh_dashboard">ዳሽቦርድ አድስ</string>
+    <string name="verification_status">የማረጋገጫ ሁኔታ</string>
+    <string name="verified">የተረጋገጠ</string>
+    <string name="pending">በመጠባበቅ ላይ</string>
+    <string name="rejected">ተቀባይነት አላገኘም</string>
+    <string name="submit_verification_docs">ሙሉ የመድረክ እምነትን ለማግኘት የማረጋገጫ ሰነዶችን እና መታወቂያ ያስገቡ።</string>
+    <string name="complete_verification">ማረጋገጫውን ያጠናቅቁ</string>
+    <string name="portfolio_images">የፖርትፎሊዮ ምስሎች</string>
+    <string name="quick_actions">ፈጣን እርምጃዎች</string>
+    <string name="update_work_status">የስራ ሁኔታዎን እና ሰዓቶችዎን ያዘምኑ</string>
+    <string name="showcase_work_photos">ያለፉ ስራዎች ፎቶዎችን ያሳዩ</string>
+    <string name="business_details">የንግድ ዝርዝሮች</string>
+    <string name="experience_label">ልምድ</string>
+    <string name="years_label">ዓመታት</string>
+    <string name="service_radius">የአገልግሎት ክልል</string>
+    <string name="hourly_rate">በሰዓት የሚከፈል ክፍያ</string>
+    <string name="customer_feedback">የደንበኛ አስተያየት</string>
+    <string name="average_rating">አማካኝ ደረጃ</string>
+    <string name="total_reviews">ጠቅላላ ግምገማዎች</string>
+    <string name="no_customer_feedback_yet">እስካሁን የደንበኛ አስተያየት የለም</string>
+    <string name="sign_out_confirmation">እርግጠኛ ኖት መውጣት ይፈልጋሉ?</string>
+    <string name="edit_availability">ዝግጁነት አስተካክል</string>
+    <string name="work_status">የስራ ሁኔታ</string>
+    <string name="working_hours">የስራ ሰዓቶች</string>
+    <string name="add_portfolio_image">የፖርትፎሊዮ ምስል ጨምር</string>
+    <string name="image_title">የምስል ርዕስ</string>
+    <string name="image_url">የምስል ዩአርኤል</string>
+    <string name="upload_image">ምስል ጫን</string>
+    <string name="submit_verification">ማረጋገጫ አስገባ</string>
+    <string name="document_type">የሰነድ ዓይነት</string>
+    <string name="document_number">የሰነድ ቁጥር</string>
+    <string name="document_url">የሰነድ ዩአርኤል</string>
+    <string name="bio">የግል መግለጫ</string>
+    <string name="category">ምድብ</string>
+    <string name="skills">ክህሎቶች</string>
+
+    <string name="admin">አስተዳዳሪ</string>
+    <string name="active_users">ንቁ ተጠቃሚዎች</string>
+    <string name="total_technicians">ጠቅላላ ቴክኒሻኖች</string>
+    <string name="pending_verifications">በመጠባበቅ ላይ ያሉ ማረጋገጫዎች</string>
+    <string name="users">ተጠቃሚዎች</string>
+    <string name="technicians">ቴክኒሻኖች</string>
+    <string name="categories">ምድቦች</string>
+    <string name="search_users">ተጠቃሚዎችን ፈልግ…</string>
+    <string name="all_roles">ሁሉም ሚናዎች</string>
+    <string name="all_status">ሁሉም ሁኔታዎች</string>
+    <string name="admin_role">አስተዳዳሪ</string>
+    <string name="active">ንቁ</string>
+    <string name="deactivated">የተሰናበተ</string>
+    <string name="approve">አጽድቅ</string>
+    <string name="reject">ውድቅ አድርግ</string>
+    <string name="add_category">ምድብ ጨምር</string>
+    <string name="category_name">የምድብ ስም</string>
+    <string name="icon_name">የአዶ ስም</string>
+    <string name="admin_profile">የአስተዳዳሪ መገለጫ</string>
+    <string name="administrator_access_required">የአስተዳዳሪ መዳረሻ ያስፈልጋል</string>
+    <string name="admin_access_subtitle">የስርዓት ስታቲስቲክስን ለማየት ንቁ በሆነ የአስተዳዳሪ መለያ ይግቡ።</string>
+    <string name="passwords_do_not_match">የይለፍ ቃሎች አይዛመዱም።</string>
+    <string name="choose_account_type">የመለያ ዓይነት ይምረጡ።</string>
+    <string name="back">ተመለስ</string>
+    <string name="set_up_profile">መገለጫ አዋቅር</string>
+    <string name="start">መጀመሪያ</string>
+    <string name="end">ማጠናቀቂያ</string>
+    <string name="verified_checks">የተረጋገጡ ምርመራዎች</string>
+    <string name="verification">ማረጋገጫ</string>
+    <string name="service_area">የአገልግሎት አካባቢ</string>
+    <string name="public_phone">የህዝብ ስልክ</string>
+    <string name="upload_first_photo">የመጀመሪያውን ፎቶ ጫን</string>
+    <string name="portfolio_image_uploaded">የፖርትፎሊዮ ምስል ተጭኗል።</string>
+    <string name="could_not_upload_image">ይህንን ምስል መጫን አልተቻለም። እባክዎ እንደገና ይሞክሩ።</string>
+    <string name="years_of_experience">የልምድ ዓመታት</string>
+    <string name="professional_description">የሙያ መግለጫ</string>
+    <string name="add_a_skill">ክህሎት ጨምር</string>
+    <string name="kebele">ቀበሌ</string>
+    <string name="telegram_username_optional">የቴሌግራም መለያ ስም (አማራጭ)</string>
+    <string name="registered_customers">የተመዘገቡ ደንበኞች</string>
+    <string name="registered_technicians">የተመዘገቡ ቴክኒሻኖች</string>
+    <string name="approved_technicians">ጸድቁ ቴክኒሻኖች</string>
+    <string name="pending_verification">ማረጋገጫ በመጠባበቅ ላይ</string>
+    <string name="suspended_deactivated">የታገዱ / የቦዘኑ</string>
+    <string name="pending_verif">የማረጋገጫ ጥያቄዎች</string>
+    <string name="suspended">የታገደ</string>
+    <string name="alerts">ማስጠንቀቂያዎች</string>
+    <string name="search_name_or_email">ስም ወይም ኢሜይል ፈልግ</string>
+    <string name="all_statuses">ሁሉም ሁኔታዎች</string>
+    <string name="reject_verification">ማረጋገጫ ውድቅ አድርግ</string>
+    <string name="provide_rejection_reason">ቴክኒሻኑ ምን ማስተካከል እንዳለበት እንዲያውቅ ምክንያት ይስጡ።</string>
+    <string name="rejection_reason">የውድቅ የተደረገበት ምክንያት</string>
+    <string name="description_optional">መግለጫ (አማራጭ)</string>
+    <string name="phone">ስልክ</string>
+    <string name="account_status">የመለያ ሁኔታ</string>
+    <string name="member_since">አባል ከየት ጊዜ ጀምሮ</string>
+    <string name="role">ሚና</string>
+</resources>
