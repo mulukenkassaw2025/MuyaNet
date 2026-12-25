@@ -56,7 +56,8 @@ object UserFirestoreMapper {
 
     fun notificationFromFirestore(
         notificationId: String,
-        data: Map<String, Any?>
+        data: Map<String, Any?>,
+        currentUid: String? = null
     ): AppNotification? {
         val recipientUid = (data["recipientUid"] as? String)?.takeIf(String::isNotBlank) ?: return null
         val title = (data["title"] as? String)?.takeIf(String::isNotBlank) ?: return null
@@ -64,7 +65,11 @@ object UserFirestoreMapper {
         val typeName = data["type"] as? String ?: NotificationType.GENERAL.name
         val type = NotificationType.entries.firstOrNull { it.name == typeName } ?: NotificationType.GENERAL
         val createdAtMillis = data["createdAt"].toEpochMillis() ?: System.currentTimeMillis()
-        val isRead = data["isRead"] as? Boolean ?: false
+        val isRead = if (recipientUid == "ADMIN" && currentUid != null) {
+            (data["readBy"] as? Map<*, *>)?.get(currentUid) as? Boolean ?: false
+        } else {
+            data["isRead"] as? Boolean ?: false
+        }
 
         return AppNotification(
             notificationId = notificationId,

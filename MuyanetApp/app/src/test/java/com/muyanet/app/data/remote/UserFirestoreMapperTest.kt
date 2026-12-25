@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.AvailabilityStatus
 import com.muyanet.app.data.model.CustomerProfile
+import com.muyanet.app.data.model.NotificationType
 import com.muyanet.app.data.model.ServiceArea
 import com.muyanet.app.data.model.ServiceCategory
 import com.muyanet.app.data.model.TechnicianFavorite
@@ -24,6 +25,33 @@ import org.junit.Test
 import java.util.Date
 
 class UserFirestoreMapperTest {
+    @Test
+    fun adminBroadcastNotificationReadStateIsSpecificToCurrentAdmin() {
+        val data = mapOf<String, Any?>(
+            "recipientUid" to "ADMIN",
+            "title" to "New verification request",
+            "message" to "A technician submitted verification.",
+            "type" to NotificationType.ADMIN_ALERT.name,
+            "createdAt" to Timestamp(Date(1_700_000_000_123)),
+            "isRead" to false,
+            "readBy" to mapOf("admin-1" to true)
+        )
+
+        val firstAdmin = UserFirestoreMapper.notificationFromFirestore(
+            notificationId = "admin_event",
+            data = data,
+            currentUid = "admin-1"
+        )
+        val secondAdmin = UserFirestoreMapper.notificationFromFirestore(
+            notificationId = "admin_event",
+            data = data,
+            currentUid = "admin-2"
+        )
+
+        assertEquals(true, firstAdmin?.isRead)
+        assertEquals(false, secondAdmin?.isRead)
+    }
+
     @Test
     fun userMapRoundTripsAndConvertsTimestamps() {
         val user = User(

@@ -804,11 +804,13 @@ class TechnicianRepository(
         }
 
         val reference = customerReviewReference(user.uid, technicianUid)
+        val adminNotificationReference = notificationReference("admin_review_${reference.id}")
         return try {
             val reviewResult = firestore.runTransaction { transaction ->
                 val snapshot = transaction.get(reference)
+                val adminNotification = transaction.get(adminNotificationReference)
                 val now = System.currentTimeMillis()
-                if (snapshot.exists()) {
+                val result = if (snapshot.exists()) {
                     val existing = snapshot.data?.let {
                         UserFirestoreMapper.customerReviewFromFirestore(snapshot.id, it)
                     } ?: throw TechnicianOperationException("Your saved review is invalid.")
@@ -856,6 +858,23 @@ class TechnicianRepository(
                     transaction.set(reference, data)
                     review
                 }
+                if (!adminNotification.exists()) {
+                    transaction.set(
+                        adminNotificationReference,
+                        notificationData(
+                            notificationId = adminNotificationReference.id,
+                            recipientUid = ADMIN_NOTIFICATION_RECIPIENT,
+                            title = "New Customer Review",
+                            message = "A customer submitted a review for a technician.",
+                            type = "ADMIN_ALERT",
+                            sourceType = "REVIEW_SUBMITTED",
+                            sourceId = reference.id,
+                            sourceUid = user.uid,
+                            adminBroadcast = true
+                        )
+                    )
+                }
+                result
             }.await()
             return reviewResult
         } catch (error: CancellationException) {
@@ -934,9 +953,27 @@ class TechnicianRepository(
             throw TechnicianOperationException("The selected review is invalid.")
         }
         try {
-            firestore.collection(REVIEWS_COLLECTION)
+            val reviewReference = firestore.collection(REVIEWS_COLLECTION)
                 .document(review.reviewId)
+            val notificationId = "technician_review_${review.reviewId}_${decision.name}"
+            val notificationType = if (decision == ReviewModerationStatus.APPROVED) {
+                "CUSTOMER_REVIEW"
+            } else {
+                "REVIEW_MODERATION"
+            }
+            val notificationTitle = if (decision == ReviewModerationStatus.APPROVED) {
+                "New Customer Review"
+            } else {
+                "Review Rejected"
+            }
+            val notificationMessage = if (decision == ReviewModerationStatus.APPROVED) {
+                "A customer review has been approved and published to your profile."
+            } else {
+                "A customer review on your profile was rejected by an administrator."
+            }
+            firestore.batch()
                 .update(
+                    reviewReference,
                     mapOf(
                         "moderationStatus" to decision.name,
                         "reviewedByUid" to user.uid,
@@ -944,6 +981,21 @@ class TechnicianRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+                .set(
+                    notificationReference(notificationId),
+                    notificationData(
+                        notificationId = notificationId,
+                        recipientUid = review.technicianUid,
+                        title = notificationTitle,
+                        message = notificationMessage,
+                        type = notificationType,
+                        sourceType = "REVIEW_DECISION",
+                        sourceId = review.reviewId,
+                        sourceUid = user.uid,
+                        eventStatus = decision.name
+                    )
+                )
+                .commit()
                 .await()
         } catch (error: CancellationException) {
             throw error
@@ -1098,6 +1150,30 @@ class TechnicianRepository(
                 if (profileDoc.exists()) {
                     transaction.update(profileRef, "isDiscoverable", isDiscoverable)
                 }
+                val notificationId =
+                    "technician_verification_${request.requestId}_${decision.name}"
+                transaction.set(
+                    notificationReference(notificationId),
+                    notificationData(
+                        notificationId = notificationId,
+                        recipientUid = request.technicianUid,
+                        title = if (decision == VerificationStatus.APPROVED) {
+                            "Verification Approved"
+                        } else {
+                            "Verification Rejected"
+                        },
+                        message = if (decision == VerificationStatus.APPROVED) {
+                            "Your verification submission has been approved."
+                        } else {
+                            "Your verification submission was rejected. Reason: ${reviewReason ?: "None provided"}"
+                        },
+                        type = "VERIFICATION_UPDATE",
+                        sourceType = "VERIFICATION_DECISION",
+                        sourceId = request.requestId,
+                        sourceUid = adminUser.uid,
+                        eventStatus = decision.name
+                    )
+                )
 
                 updatedRequest
             }.await()
@@ -1246,6 +1322,9 @@ class TechnicianRepository(
                 }
             }
 
+            val accountStatusEventId = System.currentTimeMillis()
+            val notificationId =
+                "account_status_${targetUid}_${newStatus.name}_$accountStatusEventId"
             firestore.runTransaction { transaction ->
                 val account = transaction.get(accountReference)
                 if (!account.exists()) {
@@ -1304,6 +1383,28 @@ class TechnicianRepository(
                 if (profileRef != null && profileDoc?.exists() == true) {
                     transaction.update(profileRef, "isDiscoverable", isDiscoverable)
                 }
+                transaction.set(
+                    notificationReference(notificationId),
+                    notificationData(
+                        notificationId = notificationId,
+                        recipientUid = targetUid,
+                        title = if (newStatus == AccountStatus.ACTIVE) {
+                            "Account Approved"
+                        } else {
+                            "Account Status Updated"
+                        },
+                        message = if (newStatus == AccountStatus.ACTIVE) {
+                            "Your account has been approved and is now active."
+                        } else {
+                            "An administrator changed your account status to ${newStatus.name.lowercase()}."
+                        },
+                        type = "ACCOUNT_APPROVAL",
+                        sourceType = "ACCOUNT_STATUS",
+                        sourceId = targetUid,
+                        sourceUid = adminUser.uid,
+                        eventStatus = newStatus.name
+                    )
+                )
                 true
             }.await()
         } catch (error: CancellationException) {
@@ -1853,7 +1954,25 @@ class TechnicianRepository(
                 status = VerificationStatus.PENDING,
                 submittedAtMillis = System.currentTimeMillis()
             )
-            requestDocument.set(UserFirestoreMapper.toFirestoreMap(request)).await()
+            val notificationId = "admin_verification_${user.uid}_${request.requestId}"
+            firestore.batch()
+                .set(requestDocument, UserFirestoreMapper.toFirestoreMap(request))
+                .set(
+                    notificationReference(notificationId),
+                    notificationData(
+                        notificationId = notificationId,
+                        recipientUid = ADMIN_NOTIFICATION_RECIPIENT,
+                        title = "New Verification Request",
+                        message = "A technician submitted a ${type.displayName.lowercase()} verification request.",
+                        type = "ADMIN_ALERT",
+                        sourceType = "VERIFICATION_SUBMITTED",
+                        sourceId = request.requestId,
+                        sourceUid = user.uid,
+                        adminBroadcast = true
+                    )
+                )
+                .commit()
+                .await()
             return request
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
@@ -2136,6 +2255,35 @@ class TechnicianRepository(
         firestore.collection(REVIEWS_COLLECTION)
             .document(customerReviewDocumentId(customerUid, technicianUid))
 
+    private fun notificationReference(notificationId: String) =
+        firestore.collection(NOTIFICATIONS_COLLECTION).document(notificationId)
+
+    private fun notificationData(
+        notificationId: String,
+        recipientUid: String,
+        title: String,
+        message: String,
+        type: String,
+        sourceType: String,
+        sourceId: String,
+        sourceUid: String,
+        adminBroadcast: Boolean = false,
+        eventStatus: String? = null
+    ): Map<String, Any?> = buildMap {
+        put("notificationId", notificationId)
+        put("recipientUid", recipientUid)
+        put("title", title)
+        put("message", message)
+        put("type", type)
+        put("createdAt", FieldValue.serverTimestamp())
+        put("isRead", false)
+        put("sourceType", sourceType)
+        put("sourceId", sourceId)
+        put("sourceUid", sourceUid)
+        if (adminBroadcast) put("readBy", emptyMap<String, Boolean>())
+        if (eventStatus != null) put("eventStatus", eventStatus)
+    }
+
     private fun technicianFavoriteDocumentId(customerUid: String, technicianUid: String): String {
         if (customerUid.isBlank() || technicianUid.isBlank() || customerUid == technicianUid) {
             throw TechnicianOperationException("The customer or technician account is invalid.")
@@ -2185,12 +2333,30 @@ class TechnicianRepository(
     suspend fun loadNotifications(user: User): List<AppNotification> {
         requireAuthenticatedSession(user)
         return try {
-            val query = firestore.collection(NOTIFICATIONS_COLLECTION)
+            val collection = firestore.collection(NOTIFICATIONS_COLLECTION)
+            val userNotifications = collection
                 .whereEqualTo("recipientUid", user.uid)
                 .get()
                 .await()
-            query.documents.mapNotNull { doc ->
-                doc.data?.let { UserFirestoreMapper.notificationFromFirestore(doc.id, it) }
+            val notificationDataById = linkedMapOf<String, Map<String, Any?>>()
+            userNotifications.documents.forEach { document ->
+                document.data?.let { notificationDataById[document.id] = it }
+            }
+            if (user.role == UserRole.ADMIN) {
+                collection.whereEqualTo("recipientUid", ADMIN_NOTIFICATION_RECIPIENT)
+                    .get()
+                    .await()
+                    .documents
+                    .forEach { document ->
+                        document.data?.let { notificationDataById[document.id] = it }
+                    }
+            }
+            notificationDataById.mapNotNull { (notificationId, data) ->
+                UserFirestoreMapper.notificationFromFirestore(
+                    notificationId = notificationId,
+                    data = data,
+                    currentUid = user.uid
+                )
             }.sortedByDescending(AppNotification::createdAtMillis)
         } catch (error: CancellationException) {
             throw error
@@ -2205,10 +2371,31 @@ class TechnicianRepository(
             throw TechnicianOperationException("The selected notification is invalid.")
         }
         try {
-            firestore.collection(NOTIFICATIONS_COLLECTION)
-                .document(notificationId)
-                .update("isRead", true)
-                .await()
+            val reference = notificationReference(notificationId)
+            val snapshot = reference.get().await()
+            if (!snapshot.exists()) {
+                throw TechnicianOperationException("The selected notification no longer exists.")
+            }
+            if (snapshot.getString("recipientUid") == ADMIN_NOTIFICATION_RECIPIENT) {
+                if (user.role != UserRole.ADMIN) {
+                    throw TechnicianOperationException("You cannot update this notification.")
+                }
+                val readBy = (snapshot.get("readBy") as? Map<*, *>)
+                    ?.entries
+                    ?.mapNotNull { (key, value) ->
+                        if (key is String && value is Boolean) key to value else null
+                    }
+                    ?.toMap()
+                    ?.toMutableMap()
+                    ?: mutableMapOf()
+                readBy[user.uid] = true
+                reference.update("readBy", readBy).await()
+            } else {
+                if (snapshot.getString("recipientUid") != user.uid) {
+                    throw TechnicianOperationException("You cannot update this notification.")
+                }
+                reference.update("isRead", true).await()
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -2219,6 +2406,7 @@ class TechnicianRepository(
     private companion object {
         const val USERS_COLLECTION = "users"
         const val NOTIFICATIONS_COLLECTION = "notifications"
+        const val ADMIN_NOTIFICATION_RECIPIENT = "ADMIN"
         const val TECHNICIAN_PROFILES_COLLECTION = "technicianProfiles"
         const val SERVICE_CATEGORIES_COLLECTION = "serviceCategories"
         const val REVIEWS_COLLECTION = "reviews"

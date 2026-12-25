@@ -503,14 +503,138 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-      allow get, list: if signedIn()
-        && resource.data.recipientUid == request.auth.uid;
-      allow create, delete: if false;
-      allow update: if signedIn()
-        && resource.data.recipientUid == request.auth.uid
-        && request.resource.data.recipientUid == resource.data.recipientUid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
-        && request.resource.data.isRead is bool;
+      function validNotificationEnvelope() {
+        let data = request.resource.data;
+        return data.keys().hasOnly([
+            'notificationId', 'recipientUid', 'title', 'message', 'type',
+            'createdAt', 'isRead', 'readBy', 'sourceType', 'sourceId',
+            'sourceUid', 'eventStatus'
+          ])
+          && data.keys().hasAll([
+            'notificationId', 'recipientUid', 'title', 'message', 'type',
+            'createdAt', 'isRead', 'sourceType', 'sourceId', 'sourceUid'
+          ])
+          && data.notificationId == notificationId
+          && data.recipientUid is string
+          && data.title is string
+          && data.title.size() > 0
+          && data.title.size() <= 100
+          && data.message is string
+          && data.message.size() > 0
+          && data.message.size() <= 2000
+          && data.type in [
+            'ACCOUNT_APPROVAL', 'VERIFICATION_UPDATE', 'REVIEW_MODERATION',
+            'CUSTOMER_REVIEW', 'ADMIN_ALERT', 'GENERAL'
+          ]
+          && data.createdAt == request.time
+          && data.isRead == false
+          && data.sourceType is string
+          && data.sourceId is string
+          && data.sourceId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && data.sourceUid == request.auth.uid
+          && (!data.keys().hasAny(['eventStatus'])
+            || data.eventStatus is string);
+      }
+
+      function validAdminBroadcastCreate() {
+        let data = request.resource.data;
+        let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+        let reviewPath = /databases/$(database)/documents/reviews/$(data.sourceId);
+        let verificationPath =
+          /databases/$(database)/documents/verificationRequests/$(data.sourceId);
+        return data.recipientUid == 'ADMIN'
+          && data.type == 'ADMIN_ALERT'
+          && data.readBy is map
+          && data.readBy.keys().size() == 0
+          && (
+            (data.sourceType == 'REGISTRATION'
+              && data.sourceId == request.auth.uid
+              && notificationId == 'admin_registration_' + request.auth.uid
+              && existsAfter(userPath)
+              && getAfter(userPath).data.role in ['CUSTOMER', 'TECHNICIAN'])
+            || (data.sourceType == 'REVIEW_SUBMITTED'
+              && isActiveCustomer()
+              && notificationId == 'admin_review_' + data.sourceId
+              && existsAfter(reviewPath)
+              && getAfter(reviewPath).data.customerUid == request.auth.uid
+              && getAfter(reviewPath).data.moderationStatus == 'PENDING')
+            || (data.sourceType == 'VERIFICATION_SUBMITTED'
+              && isTechnicianOwner(request.auth.uid)
+              && notificationId ==
+                'admin_verification_' + request.auth.uid + '_' + data.sourceId
+              && existsAfter(verificationPath)
+              && getAfter(verificationPath).data.technicianUid == request.auth.uid
+              && getAfter(verificationPath).data.status == 'PENDING')
+          );
+      }
+
+      function validTechnicianNotificationCreate() {
+        let data = request.resource.data;
+        let reviewPath = /databases/$(database)/documents/reviews/$(data.sourceId);
+        let verificationPath =
+          /databases/$(database)/documents/verificationRequests/$(data.sourceId);
+        let userPath = /databases/$(database)/documents/users/$(data.recipientUid);
+        return isAdmin()
+          && data.recipientUid != 'ADMIN'
+          && (
+            (data.sourceType == 'VERIFICATION_DECISION'
+              && data.type == 'VERIFICATION_UPDATE'
+              && data.eventStatus in ['APPROVED', 'REJECTED']
+              && notificationId ==
+                'technician_verification_' + data.sourceId + '_' + data.eventStatus
+              && existsAfter(verificationPath)
+              && getAfter(verificationPath).data.technicianUid == data.recipientUid
+              && getAfter(verificationPath).data.status == data.eventStatus)
+            || (data.sourceType == 'REVIEW_DECISION'
+              && data.type in ['CUSTOMER_REVIEW', 'REVIEW_MODERATION']
+              && data.eventStatus in ['APPROVED', 'REJECTED']
+              && notificationId ==
+                'technician_review_' + data.sourceId + '_' + data.eventStatus
+              && existsAfter(reviewPath)
+              && getAfter(reviewPath).data.technicianUid == data.recipientUid
+              && getAfter(reviewPath).data.moderationStatus == data.eventStatus)
+            || (data.sourceType == 'ACCOUNT_STATUS'
+              && data.type == 'ACCOUNT_APPROVAL'
+              && data.eventStatus in ['ACTIVE', 'DEACTIVATED']
+              && data.sourceId == data.recipientUid
+              && notificationId.matches(
+                '^account_status_[A-Za-z0-9_-]{1,128}_(ACTIVE|DEACTIVATED)_[0-9]{1,16}$'
+              )
+              && existsAfter(userPath)
+              && getAfter(userPath).data.role in ['CUSTOMER', 'TECHNICIAN']
+              && getAfter(userPath).data.accountStatus == data.eventStatus)
+          );
+      }
+
+      function validAdminReadReceiptUpdate() {
+        return isAdmin()
+          && resource.data.recipientUid == 'ADMIN'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
+          && request.resource.data.readBy is map
+          && request.resource.data.readBy[request.auth.uid] == true
+          && request.resource.data.readBy.diff(resource.data.readBy)
+            .affectedKeys().hasOnly([request.auth.uid]);
+      }
+
+      allow get: if signedIn()
+        && (!exists(/databases/$(database)/documents/notifications/$(notificationId))
+          || isAdmin()
+          || resource.data.recipientUid == request.auth.uid
+          || (resource.data.recipientUid == 'ADMIN'
+            && resource.data.sourceUid == request.auth.uid));
+      allow list: if signedIn()
+        && (isAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow create: if signedIn()
+        && validNotificationEnvelope()
+        && (validAdminBroadcastCreate() || validTechnicianNotificationCreate());
+      allow update: if (
+          signedIn()
+          && resource.data.recipientUid == request.auth.uid
+          && request.resource.data.recipientUid == resource.data.recipientUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+          && request.resource.data.isRead is bool
+        ) || validAdminReadReceiptUpdate();
+      allow delete: if false;
     }
 
     match /{document=**} {

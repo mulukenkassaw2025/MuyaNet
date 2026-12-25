@@ -126,12 +126,76 @@ async function createNotification(
       type,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       isRead: false,
+      pushSentAt: null,
     });
   } catch (error) {
     if (!isAlreadyExistsError(error)) {
       throw error;
     }
   }
+  const notification = await reference.get();
+  if (notification.get("pushSentAt")) {
+    return;
+  }
+  const sent = await sendPushNotification(recipientUid, {
+    notificationId,
+    title,
+    body: message,
+    type,
+  });
+  if (sent) {
+    await reference.update({ pushSentAt: admin.firestore.FieldValue.serverTimestamp() });
+  }
+}
+
+async function sendPushNotification(
+  recipientUid: string,
+  data: Record<string, string>,
+): Promise<boolean> {
+  const tokenCollection = admin.firestore()
+    .collection("users")
+    .doc(recipientUid)
+    .collection("fcmTokens");
+  const tokenSnapshots = await tokenCollection.get();
+  const tokenDocuments = tokenSnapshots.docs.filter((document) => {
+    const token = document.get("token");
+    return typeof token === "string" && token.length > 0;
+  });
+  if (tokenDocuments.length === 0) {
+    return false;
+  }
+
+  let delivered = false;
+  for (let offset = 0; offset < tokenDocuments.length; offset += 500) {
+    const batch = tokenDocuments.slice(offset, offset + 500);
+    const response = await admin.messaging().sendEachForMulticast({
+      tokens: batch.map((document) => document.get("token") as string),
+      data,
+      android: { priority: "high" },
+    });
+    delivered ||= response.successCount > 0;
+
+    const staleTokenDeletes = batch.flatMap((document, index) => {
+      const errorCode = response.responses[index]?.error?.code;
+      return errorCode === "messaging/registration-token-not-registered" ||
+        errorCode === "messaging/invalid-registration-token"
+        ? [document.ref.delete()]
+        : [];
+    });
+    await Promise.all(staleTokenDeletes);
+
+    if (response.successCount === 0) {
+      const retryableError = response.responses.find((item) =>
+        item.error &&
+        item.error.code !== "messaging/registration-token-not-registered" &&
+        item.error.code !== "messaging/invalid-registration-token",
+      )?.error;
+      if (retryableError) {
+        throw retryableError;
+      }
+    }
+  }
+  return delivered;
 }
 
 async function notifyActiveAdmins(

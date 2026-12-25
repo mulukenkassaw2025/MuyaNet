@@ -6,6 +6,7 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FieldValue
 import com.muyanet.app.data.model.AccountStatus
 import com.muyanet.app.data.model.User
 import com.muyanet.app.data.model.UserRole
@@ -105,9 +106,28 @@ class AuthRepository(
 
             try {
                 withContext(NonCancellable) {
-                    firestore.collection(USERS_COLLECTION)
+                    val userReference = firestore.collection(USERS_COLLECTION)
                         .document(firebaseUser.uid)
-                        .set(UserFirestoreMapper.toFirestoreMap(user))
+                    val notificationId = "admin_registration_${firebaseUser.uid}"
+                    val notificationReference = firestore.collection(NOTIFICATIONS_COLLECTION)
+                        .document(notificationId)
+                    val notification = mapOf(
+                        "notificationId" to notificationId,
+                        "recipientUid" to ADMIN_NOTIFICATION_RECIPIENT,
+                        "title" to "New ${role.name.lowercase()} registration",
+                        "message" to "A new ${role.name.lowercase()} account has been registered.",
+                        "type" to "ADMIN_ALERT",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "isRead" to false,
+                        "readBy" to emptyMap<String, Boolean>(),
+                        "sourceType" to "REGISTRATION",
+                        "sourceId" to user.uid,
+                        "sourceUid" to user.uid
+                    )
+                    firestore.batch()
+                        .set(userReference, UserFirestoreMapper.toFirestoreMap(user))
+                        .set(notificationReference, notification)
+                        .commit()
                         .await()
                 }
             } catch (error: Exception) {
@@ -259,6 +279,8 @@ class AuthRepository(
 
     private companion object {
         const val USERS_COLLECTION = "users"
+        const val NOTIFICATIONS_COLLECTION = "notifications"
+        const val ADMIN_NOTIFICATION_RECIPIENT = "ADMIN"
     }
 }
 

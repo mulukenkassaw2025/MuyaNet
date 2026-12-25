@@ -39,7 +39,6 @@ import com.muyanet.app.ui.auth.AuthEntryScreen
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
-
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LanguageManager.applyLocale(newBase))
     }
@@ -83,6 +82,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
 }
 
 @Composable

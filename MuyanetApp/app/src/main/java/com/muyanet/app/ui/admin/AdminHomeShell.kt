@@ -2,7 +2,6 @@ package com.muyanet.app.ui.admin
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.ManageAccounts
@@ -119,7 +118,7 @@ fun AdminHomeShell(
                 NotificationScreen(
                     user = user,
                     repository = repository,
-                    modifier = Modifier.fillMaxSize().statusBarsPadding()
+                    modifier = Modifier.fillMaxSize()
                 )
             }
             composable(AdminTabRoute.Profile) {
