@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -78,7 +80,8 @@ data class BottomNavTab(
     val route: String,
     val label: String,
     val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    val unselectedIcon: ImageVector,
+    val badgeCount: Int = 0
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,12 +157,34 @@ fun MuyaNetBottomBar(
                 val selected = currentRoute == tab.route
                 NavigationBarItem(
                     selected = selected,
-                    onClick = { onTabSelected(tab) },
+                    onClick = {
+                        if (!selected) onTabSelected(tab)
+                    },
                     icon = {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label
-                        )
+                        BadgedBox(
+                            badge = {
+                                if (tab.badgeCount > 0) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    ) {
+                                        Text(
+                                            text = if (tab.badgeCount > 99) {
+                                                "99+"
+                                            } else {
+                                                tab.badgeCount.toString()
+                                            },
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.label
+                            )
+                        }
                     },
                     label = {
                         Text(

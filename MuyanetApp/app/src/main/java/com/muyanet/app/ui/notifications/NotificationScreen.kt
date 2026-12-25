@@ -55,6 +55,7 @@ import java.util.Date
 fun NotificationScreen(
     user: User,
     repository: TechnicianRepository,
+    onUnreadCountChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var notifications by remember(user.uid) { mutableStateOf<List<AppNotification>>(emptyList()) }
@@ -69,7 +70,9 @@ fun NotificationScreen(
         loadError = null
         actionError = null
         try {
-            notifications = repository.loadNotifications(user)
+            val loadedNotifications = repository.loadNotifications(user)
+            notifications = loadedNotifications
+            onUnreadCountChanged(loadedNotifications.count { !it.isRead })
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -159,13 +162,17 @@ fun NotificationScreen(
                                     scope.launch {
                                         try {
                                             repository.markNotificationAsRead(user, notification.notificationId)
-                                            notifications = notifications.map {
+                                            val updatedNotifications = notifications.map {
                                                 if (it.notificationId == notification.notificationId) {
                                                     it.copy(isRead = true)
                                                 } else {
                                                     it
                                                 }
                                             }
+                                            notifications = updatedNotifications
+                                            onUnreadCountChanged(
+                                                updatedNotifications.count { !it.isRead }
+                                            )
                                             actionError = null
                                         } catch (error: CancellationException) {
                                             throw error

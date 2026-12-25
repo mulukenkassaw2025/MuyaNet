@@ -35,10 +35,13 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -531,6 +534,24 @@ private fun TechnicianHomeShell(
     val tabNavController = rememberNavController()
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    var unreadNotificationCount by remember(user.uid) { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val couldNotLoadNotifications = stringResource(R.string.could_not_load_notifications)
+
+    LaunchedEffect(user.uid, currentRoute) {
+        if (currentRoute == null || currentRoute == TechnicianTabRoute.Notifications) {
+            return@LaunchedEffect
+        }
+        try {
+            unreadNotificationCount = repository.loadNotifications(user).count { !it.isRead }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            snackbarHostState.showSnackbar(
+                error.message ?: couldNotLoadNotifications
+            )
+        }
+    }
 
     val tabs = listOf(
         BottomNavTab(
@@ -555,7 +576,8 @@ private fun TechnicianHomeShell(
             route = TechnicianTabRoute.Notifications,
             label = "Alerts",
             selectedIcon = Icons.Rounded.Notifications,
-            unselectedIcon = Icons.Outlined.Notifications
+            unselectedIcon = Icons.Outlined.Notifications,
+            badgeCount = unreadNotificationCount
         ),
         BottomNavTab(
             route = TechnicianTabRoute.Account,
@@ -568,6 +590,7 @@ private fun TechnicianHomeShell(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             MuyaNetBottomBar(
                 tabs = tabs,
@@ -624,6 +647,7 @@ private fun TechnicianHomeShell(
                 NotificationScreen(
                     user = user,
                     repository = repository,
+                    onUnreadCountChanged = { unreadNotificationCount = it },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -703,11 +727,11 @@ private fun CustomerHomeShell(
 
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val selectedTabRoute = when {
-        currentRoute?.startsWith(CustomerTabRoute.Explore) == true -> CustomerTabRoute.Explore
-        currentRoute?.startsWith(CustomerTabRoute.Home) == true -> CustomerTabRoute.Home
-        currentRoute?.startsWith(CustomerTabRoute.Favorites) == true -> CustomerTabRoute.Favorites
-        currentRoute?.startsWith(CustomerTabRoute.Profile) == true -> CustomerTabRoute.Profile
+    val selectedTabRoute = when (currentRoute?.substringBefore("?")) {
+        CustomerTabRoute.Explore -> CustomerTabRoute.Explore
+        CustomerTabRoute.Home -> CustomerTabRoute.Home
+        CustomerTabRoute.Favorites -> CustomerTabRoute.Favorites
+        CustomerTabRoute.Profile -> CustomerTabRoute.Profile
         else -> currentRoute
     }
 
@@ -767,12 +791,10 @@ private fun CustomerHomeShell(
                     user = user,
                     repository = repository,
                     onCategorySelected = { category ->
-                        tabNavController.navigate(
-                            "${CustomerTabRoute.Explore}?${CustomerTabRoute.CategoryIdArgument}=${Uri.encode(category.id)}"
-                        )
+                        navigateToCustomerExplore(tabNavController, category.id)
                     },
                     onBrowseAllTechnicians = {
-                        tabNavController.navigate(CustomerTabRoute.Explore)
+                        navigateToCustomerExplore(tabNavController)
                     },
                     onSignOut = onSignOut
                 )
@@ -823,6 +845,20 @@ private fun CustomerHomeShell(
                 )
             }
         }
+    }
+}
+
+private fun navigateToCustomerExplore(
+    navController: NavHostController,
+    categoryId: String? = null
+) {
+    val route = if (categoryId == null) {
+        CustomerTabRoute.Explore
+    } else {
+        "${CustomerTabRoute.Explore}?${CustomerTabRoute.CategoryIdArgument}=${Uri.encode(categoryId)}"
+    }
+    navController.navigate(route) {
+        launchSingleTop = true
     }
 }
 

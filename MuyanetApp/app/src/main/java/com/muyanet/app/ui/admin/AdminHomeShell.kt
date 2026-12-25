@@ -12,9 +12,14 @@ import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.muyanet.app.R
@@ -29,6 +34,7 @@ import com.muyanet.app.ui.components.BottomNavTab
 import com.muyanet.app.ui.components.MuyaNetBottomBar
 import com.muyanet.app.ui.notifications.NotificationScreen
 import com.muyanet.app.ui.profile.AdminProfileScreen
+import kotlinx.coroutines.CancellationException
 
 private object AdminTabRoute {
     const val Home = "admin_tab/home"
@@ -48,6 +54,24 @@ fun AdminHomeShell(
     val tabNavController = rememberNavController()
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    var unreadNotificationCount by remember(user.uid) { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val couldNotLoadNotifications = stringResource(R.string.could_not_load_notifications)
+
+    LaunchedEffect(user.uid, currentRoute) {
+        if (currentRoute == null || currentRoute == AdminTabRoute.Notifications) {
+            return@LaunchedEffect
+        }
+        try {
+            unreadNotificationCount = repository.loadNotifications(user).count { !it.isRead }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            snackbarHostState.showSnackbar(
+                error.message ?: couldNotLoadNotifications
+            )
+        }
+    }
 
     val tabs = listOf(
         BottomNavTab(
@@ -66,7 +90,8 @@ fun AdminHomeShell(
             route = AdminTabRoute.Notifications,
             label = stringResource(R.string.alerts),
             selectedIcon = Icons.Rounded.Notifications,
-            unselectedIcon = Icons.Outlined.Notifications
+            unselectedIcon = Icons.Outlined.Notifications,
+            badgeCount = unreadNotificationCount
         ),
         BottomNavTab(
             route = AdminTabRoute.Profile,
@@ -78,6 +103,7 @@ fun AdminHomeShell(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             MuyaNetBottomBar(
                 tabs = tabs,
@@ -118,6 +144,7 @@ fun AdminHomeShell(
                 NotificationScreen(
                     user = user,
                     repository = repository,
+                    onUnreadCountChanged = { unreadNotificationCount = it },
                     modifier = Modifier.fillMaxSize()
                 )
             }
